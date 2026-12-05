@@ -3,6 +3,7 @@ package com.manish.consistency.exception;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,8 +61,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	@ExceptionHandler(StorageException.class)
-	public ProblemDetail handleStorage(StorageException ex) {
-		log.error("File storage failed: {}", ex.getMessage(), ex.getCause());
+	public ProblemDetail handleStorage(StorageException ex, HttpServletRequest request) {
+		log.error("File storage failed for {} {}, responding 500", request.getMethod(), request.getRequestURI(), ex);
 		return problem(HttpStatus.INTERNAL_SERVER_ERROR, "Storage error",
 				"The file could not be stored. Please try again.");
 	}

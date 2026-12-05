@@ -31,6 +31,14 @@ server:
       # (404 on "/;jsessionid=...") and would also expose session IDs in URLs, browser history and logs.
       tracking-modes: cookie
 
+logging:
+  # Override without editing this file, for example:
+  #   ./gradlew bootRun --args='--logging.level.com.manish.consistency=DEBUG'
+  #   LOGGING_LEVEL_ROOT=WARN LOGGING_LEVEL_COM_MANISH_CONSISTENCY=DEBUG ./gradlew bootRun
+  level:
+    root: INFO
+    com.manish.consistency: INFO
+
 management:
   endpoints:
     web:

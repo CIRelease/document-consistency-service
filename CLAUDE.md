@@ -50,6 +50,16 @@ confusion with Spring Data repositories. Interfaces only at real boundaries (LLM
 - UK spelling in user-facing text.
 - Keep classes small and named for what they do (e.g. `PdfTextExtractor`, `ConflictDetectionService`).
 
+### Logging
+- ERROR: failures that need attention, with enough context to diagnose (IDs, status codes, the exception).
+- WARN: handled oddities (retries, unparseable LLM replies, a concurrent duplicate caught by the unique key).
+- INFO: state changes only, roughly one line per document event (uploaded, extracted, conflicts found,
+  accepted, rejected).
+- DEBUG: everything useful when troubleshooting.
+- Every external call (the LLM client especially) logs model, duration, token counts and cache hit or miss at
+  DEBUG, and failures at ERROR.
+- Never log document text, extracted facts, prompts or LLM responses at INFO or above.
+
 ## Testing
 - Every step must compile and pass `./gradlew test` before it is considered done.
 - Pure logic (extractors, normaliser, comparator, resolution rules) gets plain unit tests with small fixtures

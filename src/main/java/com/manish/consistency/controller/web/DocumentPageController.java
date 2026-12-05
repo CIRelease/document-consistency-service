@@ -49,9 +49,9 @@ public class DocumentPageController {
 			redirect.addFlashAttribute("errorMessage", "Choose a file to upload.");
 			return "redirect:/";
 		}
+		long workspaceId = workspaceService.defaultWorkspaceId();
 		try {
-			DocumentResponse document = documentService.upload(workspaceService.defaultWorkspaceId(), file,
-					AnalystSession.get(request));
+			DocumentResponse document = documentService.upload(workspaceId, file, AnalystSession.get(request));
 			redirect.addFlashAttribute("successMessage",
 					"Uploaded " + document.originalFilename() + " as document " + document.id() + ".");
 		}
@@ -59,7 +59,7 @@ public class DocumentPageController {
 			redirect.addFlashAttribute("errorMessage", ex.getMessage());
 		}
 		catch (StorageException ex) {
-			log.error("File storage failed: {}", ex.getMessage(), ex.getCause());
+			log.error("File storage failed for page upload (workspace {})", workspaceId, ex);
 			redirect.addFlashAttribute("errorMessage", "The file could not be stored. Please try again.");
 		}
 		return "redirect:/";

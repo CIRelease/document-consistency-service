@@ -105,6 +105,8 @@ public class DocumentService {
 			// Caught as DataIntegrityViolationException because that is what Spring translates the error to through
 			// JPA/Hibernate; DuplicateKeyException (a subclass, from plain JDBC) is covered too.
 			if (isLiveDuplicateViolation(ex)) {
+				log.warn("Concurrent duplicate upload rejected by unique key {} (workspace {}, sha256 {})",
+						LIVE_DUPLICATE_CONSTRAINT, workspaceId, stored.sha256());
 				throw new DuplicateDocumentException();
 			}
 			throw ex;
