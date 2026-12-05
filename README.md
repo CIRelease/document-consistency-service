@@ -5,8 +5,9 @@ facts with their exact location, checks them within the document and against the
 asks the user to resolve every conflict before the document is accepted. Older statements are marked SUPERSEDED or
 INCORRECT, never deleted.
 
-> Status: documents can be uploaded; their text is extracted in the background into located chunks (status
-> PROCESSING). Fact extraction and conflict detection are added in later steps.
+> Status: documents can be uploaded; in the background their text is extracted into located chunks and then into
+> checked, normalised facts (status PENDING; the document stays PROCESSING). Conflict detection and review are
+> added in later steps.
 
 ## Prerequisites
 
@@ -70,6 +71,7 @@ All errors are RFC 9457 ProblemDetail (`application/problem+json`). Full details
 | `GET  /api/v1/workspaces/{workspaceId}/documents?status=`| List documents, newest first                       |
 | `GET  /api/v1/documents/{documentId}`                    | One document                                       |
 | `GET  /api/v1/documents/{documentId}/chunks`             | Extracted text chunks with locations, in order     |
+| `GET  /api/v1/documents/{documentId}/facts`              | Extracted facts with location, quote and value     |
 | `GET  /api/v1/workspaces/{workspaceId}/audit-events`     | Audit log, newest first (at most 200)              |
 
 ```bash
@@ -130,13 +132,66 @@ Before anything is sent, spreadsheet chunks are left out (code extracts their fa
 removed from the text sent (the stored chunks are unchanged): a sentence with no digits that repeats within the same
 document is sent once, at its first occurrence, so a fact stated without digits is still extracted. Sentences with
 digits are always sent. The remaining chunks are sent in batches of up to
-`consistency.llm.batch-max-chars` characters, each tagged with its chunk id.
+`consistency.llm.batch-max-chars` characters, each tagged with its chunk id and location label, e.g.
+`<chunk id="12" location="Fees › Annual fee · ¶12">`.
 
 `./gradlew test --tests '*LlmCostEstimateTest'` estimates tokens and cost for the local `samples/` folder, with and
 without boilerplate removal, using the prices in `consistency.llm.pricing`, and writes `build/llm-estimate.txt`.
 
-A live smoke test (one tiny call, a fraction of a cent) runs only when asked:
+A live smoke test (two tiny calls, a fraction of a cent) runs only when asked. Its second call checks that the
+model accepts structured output:
 `LLM_LIVE_TEST=true ANTHROPIC_API_KEY=... ./gradlew test --tests '*AnthropicLlmClientLiveTest'`.
+
+## Fact extraction
+
+After text extraction, the same background flow turns the chunks into facts. **The AI gathers evidence and code
+decides:** the LLM proposes facts with a verbatim quote, and code checks them, parses the values and stores them.
+
+- **Prose (LLM).** Each batch is sent with a generic system prompt (`src/main/resources/prompts/fact-extraction-system.txt`,
+  version `fact-extraction-v1`). Chunk text is marked as untrusted data, and the model has no tools.
+  - The model is asked for statements of what is officially true: figures, dates, contract terms, policy rules,
+    roles, headcount and thresholds. It skips illustrative examples and routine operational metrics.
+  - Each fact has `chunkId`, `category`, `entity`, `attribute`, `qualifier` (period or as-at date), `valueText`,
+    `valueType` and `quote`.
+  - The reply is requested as structured output: a JSON schema built from the Java enums
+    (`consistency.llm.structured-output`).
+- **Checks in code.** A fact is kept only if:
+  - its chunk id belongs to the batch,
+  - its quote occurs in that chunk's stored text (whitespace, quote characters and dashes are folded), and
+  - every number in its value also occurs in the quote.
+
+  The stored quote is the chunk's own text span, never the model's copy. Facts that fail a check are dropped,
+  and the counts are logged at DEBUG.
+- **Values.** Parsed by code with BigDecimal: amounts with currency (£ € $, k, m, bn, "million"), percentages,
+  numbers, ISO dates and durations. Durations get `duration_months` only when the conversion is exact (months,
+  quarters, years, "annually"). "30 days" stays 30 DAYS. Anything that doesn't parse cleanly (ranges, surrounding
+  words, a month without a day) is kept as TEXT.
+- **Spreadsheets (code, no LLM).** Below the header row, each number or date cell becomes a fact:
+  - entity = sheet name, attribute = the row's first text cell, qualifier = column header;
+  - a currency token such as "(£m)" or "€k" sets the currency and is applied as an exact scale;
+  - "%" cells are stored in percentage points.
+- **Unreadable replies.** A reply that isn't JSON with a `facts` array is evicted from the response cache, so a
+  retry can't return the same bad answer, and asked for once more. If it is still unreadable, the document goes
+  to FAILED.
+- **Failures.** An unavailable LLM (disabled, or a cache miss in cache-only mode), a failed call or a truncated
+  reply also sends the document to FAILED, with the reason shown on its page. A spreadsheet-only document needs
+  no LLM.
+
+All of a document's facts are stored together, with status PENDING. The audit log records FACTS_EXTRACTED or
+FACT_EXTRACTION_FAILED, with counts only. Facts are listed on the document page and at
+`GET /api/v1/documents/{id}/facts`.
+
+`consistency.llm.extraction-max-tokens` (default 8192) caps each batch's reply, thinking included:
+
+- A 12,000-character batch is about 3,000 tokens.
+- At most about 5,000 tokens of facts JSON, plus about 1,500 tokens of low-effort thinking, is about 6,500 tokens.
+- 8192 leaves about 25% headroom.
+
+The request timeout is 120s, because a full reply can take close to a minute to generate.
+
+Conflict detection will look up candidate facts by **workspace, attribute key and status** (index
+`ix_fact_candidate`). Category is not part of the lookup: it is the least reliable field, so it is used only for
+display and as a soft signal.
 
 ## Known limitations
 
@@ -150,6 +205,15 @@ A live smoke test (one tiny call, a fraction of a cent) runs only when asked:
 - The pages have no CSRF protection, because there is no login yet.
 - Personal-data masking is pattern-based: names, addresses and other identifiers are sent to the LLM unmasked.
   Only UK phone formats are recognised, and NI numbers only in upper case.
+- A batch whose reply would exceed `extraction-max-tokens` fails the document (it is not split and retried).
+- Durations in days or weeks are not converted to months; partial dates ("March 2026") and hedged values
+  ("about £12m") are stored as TEXT. "$" is read as US dollars. Only £, €, $, GBP, EUR and USD are recognised as
+  currencies.
+- Category is unreliable across documents: LLM labels vary, and spreadsheet facts are only FINANCIAL, DATE_DEADLINE
+  or OTHER (from the cell format). So candidate lookup ignores it, and it is for display and a soft signal only.
+- Spreadsheet facts assume rows are line items and columns are periods or versions.
+- Structured output depends on model support. If the API rejects the schema, set
+  `consistency.llm.structured-output=false`; replies are always checked in code anyway.
 
 ## Next steps (out of scope for the first version)
 

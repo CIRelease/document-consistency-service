@@ -14,4 +14,12 @@ public interface LlmClient {
 	 * @throws LlmCallException        if the call fails, is refused, or the reply is truncated or empty
 	 */
 	LlmResponse complete(LlmRequest request);
+
+	/**
+	 * Forgets any stored answer to this request, so the next {@link #complete} asks the model again. Callers use it
+	 * when a reply turns out to be unusable (for example not valid JSON), so a retry does not get the same bad
+	 * answer from the cache. Does nothing for clients without a cache.
+	 */
+	default void evict(LlmRequest request) {
+	}
 }

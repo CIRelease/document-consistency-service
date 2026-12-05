@@ -44,16 +44,18 @@ public class TextExtractionService {
 	private final DocumentChunkRepository chunkRepository;
 	private final DocumentStorage documentStorage;
 	private final AuditService auditService;
+	private final DocumentFailureRecorder failureRecorder;
 	private final Map<FileFormat, DocumentTextExtractor> extractors = new EnumMap<>(FileFormat.class);
 	private final TransactionTemplate transaction;
 
-	public TextExtractionService(DocumentRepository documentRepository, DocumentChunkRepository chunkRepository,
-			DocumentStorage documentStorage, AuditService auditService, List<DocumentTextExtractor> extractors,
-			PlatformTransactionManager transactionManager) {
+	TextExtractionService(DocumentRepository documentRepository, DocumentChunkRepository chunkRepository,
+			DocumentStorage documentStorage, AuditService auditService, DocumentFailureRecorder failureRecorder,
+			List<DocumentTextExtractor> extractors, PlatformTransactionManager transactionManager) {
 		this.documentRepository = documentRepository;
 		this.chunkRepository = chunkRepository;
 		this.documentStorage = documentStorage;
 		this.auditService = auditService;
+		this.failureRecorder = failureRecorder;
 		for (DocumentTextExtractor extractor : extractors) {
 			this.extractors.put(extractor.format(), extractor);
 		}
@@ -69,13 +71,15 @@ public class TextExtractionService {
 	/**
 	 * UPLOADED → PROCESSING, extract and store the chunks; on failure → FAILED with a short reason. Documents not in
 	 * status UPLOADED are skipped, so a repeated event is harmless.
+	 *
+	 * @return whether chunks were stored, so the next processing step may run
 	 */
-	public void extract(long documentId) {
+	public boolean extract(long documentId) {
 		long started = System.nanoTime();
 		try {
 			Optional<Target> target = transaction.execute(status -> start(documentId));
 			if (target == null || target.isEmpty()) {
-				return;
+				return false;
 			}
 			List<ExtractedChunk> chunks;
 			try (InputStream content = documentStorage.open(target.get().storageKey())) {
@@ -88,15 +92,17 @@ public class TextExtractionService {
 			transaction.executeWithoutResult(status -> store(documentId, chunks, characters));
 			log.info("Document {} extracted: {} chunks ({} chars) in {} ms", documentId, chunks.size(), characters,
 					(System.nanoTime() - started) / 1_000_000);
+			return true;
 		}
 		catch (DocumentExtractionException ex) {
 			log.warn("Document {} failed text extraction: {}", documentId, ex.getMessage());
-			fail(documentId, ex.getMessage());
+			failureRecorder.fail(documentId, ex.getMessage(), AuditEventType.DOCUMENT_FAILED);
 		}
 		catch (Exception ex) {
 			log.error("Document {} text extraction failed unexpectedly", documentId, ex);
-			fail(documentId, UNEXPECTED);
+			failureRecorder.fail(documentId, UNEXPECTED, AuditEventType.DOCUMENT_FAILED);
 		}
+		return false;
 	}
 
 	private Optional<Target> start(long documentId) {
@@ -125,21 +131,6 @@ public class TextExtractionService {
 		chunkRepository.saveAll(chunks);
 		auditService.record(document.getWorkspace(), document, SYSTEM_ACTOR, AuditEventType.DOCUMENT_EXTRACTED,
 				Map.of("chunkCount", chunks.size(), "characters", characters));
-	}
-
-	private void fail(long documentId, String reason) {
-		try {
-			transaction.executeWithoutResult(status -> {
-				Document document = documentRepository.findById(documentId).orElseThrow();
-				document.markFailed(reason);
-				auditService.record(document.getWorkspace(), document, SYSTEM_ACTOR, AuditEventType.DOCUMENT_FAILED,
-						Map.of("reason", reason));
-			});
-			log.debug("Document {} -> FAILED", documentId);
-		}
-		catch (RuntimeException ex) {
-			log.error("Could not mark document {} as FAILED; it may be left in PROCESSING", documentId, ex);
-		}
 	}
 
 	private record Target(String storageKey, FileFormat format) {

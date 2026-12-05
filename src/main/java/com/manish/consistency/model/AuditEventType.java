@@ -6,5 +6,7 @@ package com.manish.consistency.model;
 public enum AuditEventType {
 	DOCUMENT_UPLOADED,
 	DOCUMENT_EXTRACTED,
-	DOCUMENT_FAILED
+	DOCUMENT_FAILED,
+	FACTS_EXTRACTED,
+	FACT_EXTRACTION_FAILED
 }

@@ -26,7 +26,17 @@ public class PersonalDataMaskingLlmClient implements LlmClient {
 			log.debug("Masked personal data before LLM call: emails={} phones={} niNumbers={}",
 					masking.count(Kind.EMAIL), masking.count(Kind.PHONE), masking.count(Kind.NINO));
 		}
-		LlmResponse response = delegate.complete(request.withPrompts(masking.texts().get(0), masking.texts().get(1)));
+		LlmResponse response = delegate.complete(masked(masking, request));
 		return masking.total() == 0 ? response : response.withText(masking.restore(response.text()));
+	}
+
+	/** Masks exactly as {@link #complete} does (masking is deterministic), so the delegate sees the same request. */
+	@Override
+	public void evict(LlmRequest request) {
+		delegate.evict(masked(PersonalDataMasker.mask(request.systemPrompt(), request.userPrompt()), request));
+	}
+
+	private static LlmRequest masked(Masking masking, LlmRequest request) {
+		return request.withPrompts(masking.texts().get(0), masking.texts().get(1));
 	}
 }

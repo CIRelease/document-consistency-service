@@ -24,6 +24,41 @@
     <p class="flash flash-error" th:if="${document.failureReason}" th:text="${document.failureReason}">
         The file is corrupt or could not be read.</p>
 
+    <h2>Facts</h2>
+    <p class="empty" th:if="${#lists.isEmpty(facts)}">No facts have been extracted yet.</p>
+
+    <table class="facts" th:unless="${#lists.isEmpty(facts)}">
+        <thead>
+        <tr>
+            <th>Category</th>
+            <th>Entity</th>
+            <th>Attribute</th>
+            <th>Qualifier</th>
+            <th>Value</th>
+            <th>Location</th>
+            <th>Quote</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="fact : ${facts}">
+            <td class="category" th:text="${#strings.capitalize(#strings.toLowerCase(#strings.replace(fact.category, '_', ' ')))}">Financial</td>
+            <td th:text="${fact.entity}">Example Ltd</td>
+            <td th:text="${fact.attribute}">annual revenue</td>
+            <td th:text="${fact.qualifier}">FY2025</td>
+            <td class="value" th:with="normalised=${@display.normalisedValue(fact)}">
+                <span th:text="${fact.valueText}">£12.1m</span>
+                <span class="hint" th:if="${!#strings.isEmpty(normalised) and normalised != fact.valueText}"
+                      th:text="${normalised}">12,100,000 GBP</span>
+            </td>
+            <td class="location">
+                <span th:text="${fact.locationLabel}">Page 1</span>
+                <span class="hint" th:text="${fact.source.name() == 'SPREADSHEET'} ? 'from cells' : 'found by LLM'">found by LLM</span>
+            </td>
+            <td class="quote" th:text="${fact.quote}">Revenue was £12.1m in FY2025.</td>
+        </tr>
+        </tbody>
+    </table>
+
     <h2>Extracted text</h2>
     <p class="empty" th:if="${#lists.isEmpty(chunks)}">No text has been extracted yet.</p>
 

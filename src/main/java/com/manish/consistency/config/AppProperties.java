@@ -42,8 +42,10 @@ public record AppProperties(@DefaultValue Storage storage, @DefaultValue Llm llm
 	 * @param maxRetries    retries the SDK makes for 408, 409, 429, 5xx and connection errors
 	 * @param effort        output effort sent with every request ({@code low}, {@code medium}, {@code high},
 	 *                      {@code xhigh} or {@code max}); part of the cache key
-	 * @param batchMaxChars maximum characters of chunk text per LLM batch
-	 * @param pricing       optional prices per million tokens, used only for cost estimates
+	 * @param batchMaxChars       maximum characters of chunk text per LLM batch
+	 * @param extractionMaxTokens output token cap (thinking included) for one fact-extraction batch
+	 * @param structuredOutput    send the facts JSON schema as structured output; turn off if the model rejects it
+	 * @param pricing             optional prices per million tokens, used only for cost estimates
 	 */
 	public record Llm(
 			@DefaultValue("./llm-cache") String cacheDirectory,
@@ -51,10 +53,12 @@ public record AppProperties(@DefaultValue Storage storage, @DefaultValue Llm llm
 			@DefaultValue("claude-haiku-5-5") String judgeModel,
 			String apiKey,
 			LlmMode mode,
-			@DefaultValue("60s") Duration timeout,
+			@DefaultValue("120s") Duration timeout,
 			@DefaultValue("3") int maxRetries,
 			@DefaultValue("low") String effort,
 			@DefaultValue("12000") int batchMaxChars,
+			@DefaultValue("8192") int extractionMaxTokens,
+			@DefaultValue("true") boolean structuredOutput,
 			@DefaultValue Pricing pricing) {
 
 		public boolean hasApiKey() {
@@ -74,7 +78,8 @@ public record AppProperties(@DefaultValue Storage storage, @DefaultValue Llm llm
 			return "Llm[cacheDirectory=" + cacheDirectory + ", extractionModel=" + extractionModel
 					+ ", judgeModel=" + judgeModel + ", apiKey=" + (hasApiKey() ? "****" : "<not set>")
 					+ ", mode=" + effectiveMode() + ", timeout=" + timeout + ", maxRetries=" + maxRetries
-					+ ", effort=" + effort + ", batchMaxChars=" + batchMaxChars + ", pricing=" + pricing + "]";
+					+ ", effort=" + effort + ", batchMaxChars=" + batchMaxChars + ", extractionMaxTokens="
+					+ extractionMaxTokens + ", structuredOutput=" + structuredOutput + ", pricing=" + pricing + "]";
 		}
 	}
 

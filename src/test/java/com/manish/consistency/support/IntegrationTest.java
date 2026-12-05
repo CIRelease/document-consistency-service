@@ -14,7 +14,8 @@ import org.springframework.test.context.ContextConfiguration;
 
 /**
  * Full application context against the local {@code consistency_test} schema, rebuilt from empty by Flyway,
- * with uploaded files in a temporary directory and MockMvc available. All integration tests share this one
+ * with uploaded files in a temporary directory, a {@link FakeLlmClient} instead of the real LLM client (default
+ * reply: no facts) and MockMvc available. All integration tests share this one
  * configuration, so the context (and the schema clean) happens once per run.
  */
 @Target(ElementType.TYPE)
@@ -23,7 +24,7 @@ import org.springframework.test.context.ContextConfiguration;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(CleanMigrateFlywayConfig.class)
+@Import({ CleanMigrateFlywayConfig.class, FakeLlmConfig.class })
 @ContextConfiguration(initializers = TempStorageDirectoryInitializer.class)
 public @interface IntegrationTest {
 }

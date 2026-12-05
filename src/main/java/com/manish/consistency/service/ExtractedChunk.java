@@ -28,6 +28,11 @@ public record ExtractedChunk(LocationType locationType, String locationLabel, St
 				.toList();
 	}
 
+	/** The label as {@link #fromUnit} stores it (shortened to fit the column). */
+	static String storedLabel(String label) {
+		return truncate(label, DocumentChunk.MAX_LABEL_LENGTH);
+	}
+
 	/** "heading · location", shortening the heading so the whole label fits the column. */
 	public static String labelWithHeading(String heading, String location) {
 		if (heading == null || heading.isBlank()) {

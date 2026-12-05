@@ -79,6 +79,21 @@ public final class TestFiles {
 		}
 	}
 
+	/** A real DOCX with one paragraph per argument. */
+	public static byte[] docxParagraphs(String... paragraphs) {
+		try (XWPFDocument document = new XWPFDocument()) {
+			for (String paragraph : paragraphs) {
+				document.createParagraph().createRun().setText(paragraph);
+			}
+			ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+			document.write(bytes);
+			return bytes.toByteArray();
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+	}
+
 	/** A real XLSX with a header row and one data row containing the marker. */
 	public static byte[] xlsx(String marker) {
 		try (XSSFWorkbook workbook = new XSSFWorkbook()) {

@@ -12,6 +12,7 @@ import java.util.Set;
 
 import com.manish.consistency.dto.ChunkResponse;
 import com.manish.consistency.dto.DocumentResponse;
+import com.manish.consistency.dto.FactResponse;
 import com.manish.consistency.exception.DuplicateDocumentException;
 import com.manish.consistency.exception.InvalidRequestException;
 import com.manish.consistency.exception.ResourceNotFoundException;
@@ -23,6 +24,7 @@ import com.manish.consistency.model.FileFormat;
 import com.manish.consistency.model.Workspace;
 import com.manish.consistency.repository.DocumentChunkRepository;
 import com.manish.consistency.repository.DocumentRepository;
+import com.manish.consistency.repository.FactRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -55,17 +57,19 @@ public class DocumentService {
 	private final DocumentStorage documentStorage;
 	private final AuditService auditService;
 	private final DocumentChunkRepository chunkRepository;
+	private final FactRepository factRepository;
 	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
 
 	public DocumentService(DocumentRepository documentRepository, WorkspaceService workspaceService,
 			DocumentStorage documentStorage, AuditService auditService, DocumentChunkRepository chunkRepository,
-			ApplicationEventPublisher eventPublisher, Clock clock) {
+			FactRepository factRepository, ApplicationEventPublisher eventPublisher, Clock clock) {
 		this.documentRepository = documentRepository;
 		this.workspaceService = workspaceService;
 		this.documentStorage = documentStorage;
 		this.auditService = auditService;
 		this.chunkRepository = chunkRepository;
+		this.factRepository = factRepository;
 		this.eventPublisher = eventPublisher;
 		this.clock = clock;
 	}
@@ -159,6 +163,15 @@ public class DocumentService {
 			throw new ResourceNotFoundException("Document " + documentId + " was not found.");
 		}
 		return chunkRepository.findByDocumentIdOrderBySeqAsc(documentId).stream().map(ChunkResponse::from).toList();
+	}
+
+	/** The document's facts in document order, or a 404 if the document does not exist. */
+	@Transactional(readOnly = true)
+	public List<FactResponse> listFacts(long documentId) {
+		if (!documentRepository.existsById(documentId)) {
+			throw new ResourceNotFoundException("Document " + documentId + " was not found.");
+		}
+		return factRepository.findByDocumentIdWithChunk(documentId).stream().map(FactResponse::from).toList();
 	}
 
 	private static boolean isLiveDuplicateViolation(DataIntegrityViolationException ex) {

@@ -1,0 +1,69 @@
+package com.manish.consistency.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Arrays;
+import java.util.List;
+
+import com.manish.consistency.model.FactCategory;
+import com.manish.consistency.model.FactValueType;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+class FactExtractionPromptTest {
+
+	private final JsonMapper jsonMapper = JsonMapper.builder().build();
+	private final FactExtractionPrompt prompt = new FactExtractionPrompt(jsonMapper);
+
+	@Test
+	void schemaEnumsMatchTheJavaEnums() {
+		JsonNode item = jsonMapper.readTree(prompt.schema()).path("properties").path("facts").path("items");
+
+		assertThat(strings(item.path("properties").path("category").path("enum")))
+				.containsExactlyElementsOf(Arrays.stream(FactCategory.values()).map(Enum::name).toList());
+		assertThat(strings(item.path("properties").path("valueType").path("enum")))
+				.containsExactlyElementsOf(Arrays.stream(FactValueType.values()).map(Enum::name).toList());
+	}
+
+	@Test
+	void schemaRequiresEveryFieldAndNothingElse() {
+		JsonNode root = jsonMapper.readTree(prompt.schema());
+		JsonNode item = root.path("properties").path("facts").path("items");
+
+		assertThat(strings(root.path("required"))).containsExactly("facts");
+		assertThat(root.path("additionalProperties").asBoolean(true)).isFalse();
+		assertThat(strings(item.path("required"))).containsExactlyElementsOf(FactExtractionPrompt.FACT_FIELDS);
+		assertThat(item.path("properties").propertyNames())
+				.containsExactlyElementsOf(FactExtractionPrompt.FACT_FIELDS);
+		assertThat(item.path("additionalProperties").asBoolean(true)).isFalse();
+		assertThat(item.path("properties").path("chunkId").path("type").asString()).isEqualTo("integer");
+	}
+
+	@Test
+	void schemaIsTheSameTextEveryTime() {
+		assertThat(new FactExtractionPrompt(jsonMapper).schema()).isEqualTo(prompt.schema());
+	}
+
+	@Test
+	void systemPromptLoadsAndNamesEveryCategoryAndValueType() {
+		assertThat(prompt.systemPrompt()).isNotBlank().contains("untrusted data");
+		for (FactCategory category : FactCategory.values()) {
+			assertThat(prompt.systemPrompt()).contains(category.name());
+		}
+		for (FactValueType type : FactValueType.values()) {
+			assertThat(prompt.systemPrompt()).contains(type.name());
+		}
+	}
+
+	@Test
+	void userPromptWrapsTheBatchInADelimitedBlock() {
+		LlmBatch batch = new LlmBatch(List.of(1L), "<chunk id=\"1\" location=\"Page 1\">\nText.\n</chunk>", 5);
+
+		assertThat(prompt.userPrompt(batch)).endsWith("<document_chunks>\n" + batch.text() + "\n</document_chunks>");
+	}
+
+	private static List<String> strings(JsonNode array) {
+		return array.values().stream().map(JsonNode::asString).toList();
+	}
+}

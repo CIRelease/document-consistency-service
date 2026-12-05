@@ -5,6 +5,7 @@ import java.util.List;
 
 import com.manish.consistency.dto.ChunkResponse;
 import com.manish.consistency.dto.DocumentResponse;
+import com.manish.consistency.dto.FactResponse;
 import com.manish.consistency.model.DocumentStatus;
 import com.manish.consistency.service.DocumentService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -110,5 +111,17 @@ public class DocumentController {
 					schema = @Schema(implementation = ProblemDetail.class)))
 	public List<ChunkResponse> chunks(@PathVariable long documentId) {
 		return documentService.listChunks(documentId);
+	}
+
+	@GetMapping("/documents/{documentId}/facts")
+	@Operation(summary = "List a document's facts",
+			description = "Facts in document order, each with its location, its exact quote, the value as written and "
+					+ "its normalised form. Empty until fact extraction has finished.")
+	@ApiResponse(responseCode = "200", description = "The facts")
+	@ApiResponse(responseCode = "404", description = "Document not found",
+			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public List<FactResponse> facts(@PathVariable long documentId) {
+		return documentService.listFacts(documentId);
 	}
 }

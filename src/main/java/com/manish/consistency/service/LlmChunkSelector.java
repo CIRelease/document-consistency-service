@@ -15,7 +15,7 @@ import org.slf4j.LoggerFactory;
  * <li>A digit-free sentence that repeats within the document is sent only at its first occurrence (see
  * {@link BoilerplateFilter}); chunks with nothing left are dropped.</li>
  * <li>The remaining chunks are packed, in order, into batches of at most {@code batchMaxChars} characters, each chunk
- * tagged with its id. A chunk longer than the limit gets a batch of its own.</li>
+ * tagged with its id and location label. A chunk longer than the limit gets a batch of its own.</li>
  * </ol>
  * Pure logic: the stored chunks are never changed.
  */
@@ -67,7 +67,7 @@ public class LlmChunkSelector {
 				continue;
 			}
 			charsAfter += filtered.text().length();
-			String tagged = tag(chunk.id(), filtered.text());
+			String tagged = tag(chunk.id(), chunk.locationLabel(), filtered.text());
 			if (!current.isEmpty() && current.length() + SEPARATOR.length() + tagged.length() > batchMaxChars) {
 				batches.add(current.build());
 				current = new BatchBuilder();
@@ -86,9 +86,15 @@ public class LlmChunkSelector {
 		return selection;
 	}
 
-	static String tag(long id, String text) {
+	/** {@code <chunk id="N" location="…">text</chunk>}; the location is attribute-escaped. */
+	static String tag(long id, String locationLabel, String text) {
 		String safe = CHUNK_TAG.matcher(text).replaceAll("&lt;$1");
-		return "<chunk id=\"" + id + "\">\n" + safe + "\n</chunk>";
+		return "<chunk id=\"" + id + "\" location=\"" + escapeAttribute(locationLabel) + "\">\n" + safe
+				+ "\n</chunk>";
+	}
+
+	private static String escapeAttribute(String value) {
+		return value.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 
 	private static final class BatchBuilder {

@@ -47,6 +47,33 @@ class PersonalDataMaskingLlmClientTest {
 		assertThat(seen).containsExactly(original);
 	}
 
+	@Test
+	void evictSendsTheSameMaskedRequestThatCompleteSent() {
+		List<LlmRequest> evicted = new ArrayList<>();
+		LlmClient delegate = new LlmClient() {
+			@Override
+			public LlmResponse complete(LlmRequest request) {
+				seen.add(request);
+				return new LlmResponse("{}", 1, 1, "model-x", false);
+			}
+
+			@Override
+			public void evict(LlmRequest request) {
+				evicted.add(request);
+			}
+		};
+		LlmClient client = new PersonalDataMaskingLlmClient(delegate);
+		LlmRequest request = new LlmRequest("model-x", "Extract facts.", "Email jane@example.com.", 1000, "v1", "low",
+				"{\"type\":\"object\"}");
+
+		client.complete(request);
+		client.evict(request);
+
+		assertThat(evicted).containsExactlyElementsOf(seen);
+		assertThat(evicted.get(0).userPrompt()).isEqualTo("Email [EMAIL_1].");
+		assertThat(evicted.get(0).outputSchema()).as("masking keeps the schema").isEqualTo("{\"type\":\"object\"}");
+	}
+
 	private static LlmRequest request(String system, String user) {
 		return new LlmRequest("model-x", system, user, 1000, "v1", "low");
 	}

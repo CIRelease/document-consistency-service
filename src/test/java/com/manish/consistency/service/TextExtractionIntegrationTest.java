@@ -60,7 +60,8 @@ class TextExtractionIntegrationTest {
 		assertThat(documentService.get(id).status()).isEqualTo(DocumentStatus.PROCESSING);
 		List<AuditEvent> events = auditEventRepository.findByDocumentIdOrderByIdAsc(id);
 		assertThat(events).extracting(AuditEvent::getEventType)
-				.containsExactly(AuditEventType.DOCUMENT_UPLOADED, AuditEventType.DOCUMENT_EXTRACTED);
+				.containsExactly(AuditEventType.DOCUMENT_UPLOADED, AuditEventType.DOCUMENT_EXTRACTED,
+						AuditEventType.FACTS_EXTRACTED);
 		assertThat(events.get(1).getActor()).isEqualTo(TextExtractionService.SYSTEM_ACTOR);
 		assertThat(events.get(1).getPayload()).contains("\"chunkCount\"");
 	}

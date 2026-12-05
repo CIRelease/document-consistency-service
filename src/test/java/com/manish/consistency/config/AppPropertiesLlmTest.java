@@ -40,7 +40,9 @@ class AppPropertiesLlmTest {
 
 		assertThat(properties.llm().mode()).isEqualTo(LlmMode.CACHE_ONLY);
 		assertThat(properties.llm().effort()).isEqualTo("low");
-		assertThat(properties.llm().timeout()).isEqualTo(Duration.ofSeconds(60));
+		assertThat(properties.llm().timeout()).isEqualTo(Duration.ofSeconds(120));
+		assertThat(properties.llm().extractionMaxTokens()).isEqualTo(8192);
+		assertThat(properties.llm().structuredOutput()).isTrue();
 		assertThat(properties.llm().pricing().inputPerMillion()).isEqualTo(0.10);
 		assertThat(properties.llm().pricing().isSet()).isFalse();
 	}
@@ -52,6 +54,6 @@ class AppPropertiesLlmTest {
 
 	private static AppProperties.Llm llm(String apiKey, LlmMode mode) {
 		return new AppProperties.Llm("./llm-cache", "model", "model", apiKey, mode, Duration.ofSeconds(60), 3, "low",
-				12000, new AppProperties.Pricing(null, null));
+				12000, 8192, true, new AppProperties.Pricing(null, null));
 	}
 }

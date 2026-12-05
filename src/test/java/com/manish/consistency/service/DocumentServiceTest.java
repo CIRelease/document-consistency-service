@@ -22,6 +22,7 @@ import com.manish.consistency.model.Workspace;
 import com.manish.consistency.repository.DocumentChunkRepository;
 import com.manish.consistency.repository.DocumentRepository;
 import com.manish.consistency.support.TestFiles;
+import com.manish.consistency.repository.FactRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
@@ -52,7 +53,8 @@ class DocumentServiceTest {
 				.thenReturn(Optional.empty());
 		Clock clock = Clock.fixed(Instant.parse("2026-12-05T12:00:00Z"), ZoneOffset.UTC);
 		service = new DocumentService(documentRepository, workspaceService, storage, auditService,
-				mock(DocumentChunkRepository.class), mock(ApplicationEventPublisher.class), clock);
+				mock(DocumentChunkRepository.class), mock(FactRepository.class), mock(ApplicationEventPublisher.class),
+				clock);
 	}
 
 	@Test

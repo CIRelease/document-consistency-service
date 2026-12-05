@@ -1,13 +1,16 @@
 package com.manish.consistency.client;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
+import com.anthropic.core.JsonValue;
 import com.anthropic.errors.AnthropicException;
 import com.anthropic.errors.AnthropicIoException;
 import com.anthropic.errors.AnthropicServiceException;
+import com.anthropic.models.messages.JsonOutputFormat;
 import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.OutputConfig;
@@ -16,9 +19,12 @@ import com.anthropic.models.messages.TextBlock;
 import com.manish.consistency.exception.LlmCallException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Calls the Claude Messages API with the official SDK. No tools are offered to the model.
+ * Calls the Claude Messages API with the official SDK. No tools are offered to the model. A request with an output
+ * schema is sent as structured output ({@code output_config.format}), so the reply is JSON that follows it.
  * <p>
  * Sampling parameters such as temperature are not sent: the API version this SDK uses rejects them. Repeatable
  * answers come from the response cache instead. The SDK retries 408, 409, 429, 5xx and connection errors with
@@ -27,6 +33,9 @@ import org.slf4j.LoggerFactory;
 public class AnthropicLlmClient implements LlmClient, AutoCloseable {
 
 	private static final Logger log = LoggerFactory.getLogger(AnthropicLlmClient.class);
+
+	/** Reads output schemas, which the application builds itself (never model or document text). */
+	private static final JsonMapper SCHEMA_READER = JsonMapper.builder().build();
 
 	private final AnthropicClient client;
 
@@ -67,13 +76,26 @@ public class AnthropicLlmClient implements LlmClient, AutoCloseable {
 	}
 
 	static MessageCreateParams toParams(LlmRequest request) {
+		OutputConfig.Builder outputConfig = OutputConfig.builder().effort(OutputConfig.Effort.of(request.effort()));
+		if (request.hasOutputSchema()) {
+			outputConfig.format(JsonOutputFormat.builder().schema(toSchema(request.outputSchema())).build());
+		}
 		return MessageCreateParams.builder()
 				.model(request.model())
 				.maxTokens(request.maxTokens())
 				.system(request.systemPrompt())
 				.addUserMessage(request.userPrompt())
-				.outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.of(request.effort())).build())
+				.outputConfig(outputConfig.build())
 				.build();
+	}
+
+	/** The schema's top-level keywords ({@code type}, {@code properties}, …) as the SDK's open schema object. */
+	private static JsonOutputFormat.Schema toSchema(String schemaJson) {
+		Map<String, Object> schema = SCHEMA_READER.readValue(schemaJson, new TypeReference<Map<String, Object>>() {
+		});
+		JsonOutputFormat.Schema.Builder builder = JsonOutputFormat.Schema.builder();
+		schema.forEach((name, value) -> builder.putAdditionalProperty(name, JsonValue.from(value)));
+		return builder.build();
 	}
 
 	private static LlmResponse toResponse(LlmRequest request, Message message, long millis) {

@@ -17,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <pre>
  * LLM_LIVE_TEST=true ANTHROPIC_API_KEY=... ./gradlew test --tests '*AnthropicLlmClientLiveTest'
  * </pre>
- * Costs a fraction of a cent.
+ * Costs a fraction of a cent. The second test checks that the model accepts structured output (a JSON schema).
  */
 @EnabledIfEnvironmentVariable(named = "LLM_LIVE_TEST", matches = "true")
 class AnthropicLlmClientLiveTest {
@@ -47,6 +47,27 @@ class AnthropicLlmClientLiveTest {
 			assertThat(first.text()).contains("jane.doe@example.com");
 			assertThat(second.cacheHit()).isTrue();
 			assertThat(second.text()).isEqualTo(first.text());
+		}
+	}
+
+	/**
+	 * Confirms the model accepts structured output. If this fails with HTTP 400, set
+	 * {@code consistency.llm.structured-output=false}.
+	 */
+	@Test
+	void structuredOutputFollowsTheSchema() {
+		String apiKey = System.getenv("ANTHROPIC_API_KEY");
+		assertThat(apiKey).as("ANTHROPIC_API_KEY").isNotBlank();
+		try (AnthropicLlmClient anthropic = new AnthropicLlmClient(apiKey, Duration.ofSeconds(60), 2)) {
+			String schema = "{\"type\":\"object\",\"properties\":{\"colour\":{\"type\":\"string\","
+					+ "\"enum\":[\"RED\",\"GREEN\",\"BLUE\"]}},\"required\":[\"colour\"],\"additionalProperties\":false}";
+			LlmRequest request = new LlmRequest(MODEL, "Answer in the requested format.",
+					"What colour is a clear daytime sky?", 1024, "live-schema-v1", "low", schema);
+
+			LlmResponse response = anthropic.complete(request);
+
+			assertThat(JsonMapper.builder().build().readTree(response.text()).path("colour").asString())
+					.isEqualTo("BLUE");
 		}
 	}
 }

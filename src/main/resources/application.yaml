@@ -59,13 +59,21 @@ consistency:
     # live: call the API on a cache miss. cache-only: answer only from the cache and fail on a miss (offline demos).
     # disabled: make no LLM calls. When not set: live if an API key is set, otherwise disabled.
     # mode: live
-    timeout: 60s
+    # Per-attempt timeout. A full extraction reply (extraction-max-tokens) can take close to a minute to generate.
+    timeout: 120s
     # Retries made by the SDK for 408, 409, 429, 5xx and connection errors.
     max-retries: 3
     # Output effort sent with every request (low, medium, high, xhigh, max). Part of the cache key.
     effort: low
     # Maximum characters of chunk text per LLM batch (about 4 characters per token).
     batch-max-chars: 12000
+    # Output token cap (thinking included) per fact-extraction batch. A 12,000-character batch (~3,000 tokens) gives
+    # at most ~5,000 tokens of facts JSON plus ~1,500 of low-effort thinking; 8192 leaves ~25% headroom. A truncated
+    # reply fails the document rather than storing half the facts. Part of the cache key.
+    extraction-max-tokens: 8192
+    # Send the facts JSON schema as structured output. Turn off if the model rejects it; the reply is then
+    # validated in code only (it always is anyway).
+    structured-output: true
     # US dollars per million tokens, used only for cost estimates. These are the Claude Haiku 5.5 list prices for
     # prompts up to 100K tokens (checked 5 Dec 2026). Each request must stay under 100K tokens to keep that rate.
     pricing:

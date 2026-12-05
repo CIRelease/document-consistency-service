@@ -44,6 +44,7 @@ public class DocumentPageController {
 	@GetMapping("/documents/{documentId}")
 	public String document(@PathVariable long documentId, Model model) {
 		model.addAttribute("document", documentService.get(documentId));
+		model.addAttribute("facts", documentService.listFacts(documentId));
 		model.addAttribute("chunks", documentService.listChunks(documentId));
 		return "document";
 	}

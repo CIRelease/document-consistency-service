@@ -165,7 +165,8 @@ class LlmCostEstimateTest {
 			}
 			List<LlmChunk> chunks = new ArrayList<>(extracted.size());
 			for (int seq = 0; seq < extracted.size(); seq++) {
-				chunks.add(new LlmChunk(seq, extracted.get(seq).locationType(), extracted.get(seq).text()));
+				ExtractedChunk chunk = extracted.get(seq);
+				chunks.add(new LlmChunk(seq, chunk.locationType(), chunk.locationLabel(), chunk.text()));
 			}
 			documents.put(file.getFileName().toString(), chunks);
 		}

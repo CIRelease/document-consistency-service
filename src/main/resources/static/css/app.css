@@ -173,6 +173,29 @@ table.chunks td.num {
     vertical-align: top;
 }
 
+table.facts {
+    margin-bottom: 2rem;
+}
+
+table.facts td {
+    vertical-align: top;
+}
+
+table.facts td.category,
+table.facts td.location {
+    white-space: nowrap;
+}
+
+table.facts td.value .hint,
+table.facts td.location .hint {
+    display: block;
+    font-size: 0.8rem;
+}
+
+table.facts td.quote {
+    font-style: italic;
+}
+
 /* Status badges */
 .badge {
     display: inline-block;

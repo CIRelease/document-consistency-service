@@ -42,28 +42,40 @@ public class XlsxTextExtractor implements DocumentTextExtractor {
 			Integer headerRow = sheet.headerRowNumber();
 			for (Spreadsheet.Row row : sheet.rows()) {
 				List<Spreadsheet.Cell> cells = row.cells();
-				String location = sheet.name() + "!" + range(cells);
+				String location = locationOf(sheet, row);
 				String text;
 				if (cells.size() == 1) {
 					// Title and note rows: plain text, no column prefix, wherever they are on the sheet.
 					text = cells.get(0).displayValue();
 				}
 				else if (headerRow != null && row.rowNumber() <= headerRow) {
-					if (row.rowNumber() == headerRow) {
-						location += " (header)";
-					}
 					text = cells.stream().map(Spreadsheet.Cell::displayValue)
 							.collect(Collectors.joining(CELL_SEPARATOR));
 				}
 				else {
-					text = cells.stream().map(cell -> cell.columnHeader() + ": " + cell.displayValue())
-							.collect(Collectors.joining(CELL_SEPARATOR));
+					text = cells.stream().map(XlsxTextExtractor::cellText).collect(Collectors.joining(CELL_SEPARATOR));
 				}
 				chunks.addAll(ExtractedChunk.fromUnit(LocationType.SHEET_CELL, location, sheet.name(), text));
 			}
 		}
 		log.debug("XLSX: {} sheets, {} chunks", spreadsheet.sheets().size(), chunks.size());
 		return chunks;
+	}
+
+	/**
+	 * The location label of a row's chunk, e.g. {@code Revenue!A5:F5} or {@code Revenue!A1:F1 (header)}, before the
+	 * column-length truncation applied when chunks are stored. Spreadsheet facts use it to find their row's chunk.
+	 */
+	static String locationOf(Spreadsheet.Sheet sheet, Spreadsheet.Row row) {
+		String location = sheet.name() + "!" + range(row.cells());
+		boolean header = row.cells().size() > 1 && sheet.headerRowNumber() != null
+				&& row.rowNumber() == sheet.headerRowNumber();
+		return header ? location + " (header)" : location;
+	}
+
+	/** Text of one cell inside a data row's chunk ({@code Header: value}); spreadsheet facts quote it. */
+	static String cellText(Spreadsheet.Cell cell) {
+		return cell.columnHeader() + ": " + cell.displayValue();
 	}
 
 	private static String range(List<Spreadsheet.Cell> cells) {

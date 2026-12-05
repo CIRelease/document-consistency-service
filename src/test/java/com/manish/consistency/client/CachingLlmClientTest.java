@@ -4,11 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
@@ -70,6 +74,57 @@ class CachingLlmClientTest {
 		assertThat(variants).extracting(CachingLlmClient::key)
 				.doesNotContain(CachingLlmClient.key(base))
 				.doesNotHaveDuplicates();
+	}
+
+	@Test
+	void outputSchemaIsPartOfTheKeyOnlyWhenPresent() throws NoSuchAlgorithmException {
+		LlmRequest plain = request("model-a", "v1", "low", 1000);
+		LlmRequest withSchema = new LlmRequest("model-a", "system", "user text", 1000, "v1", "low",
+				"{\"type\":\"object\"}");
+		LlmRequest otherSchema = new LlmRequest("model-a", "system", "user text", 1000, "v1", "low",
+				"{\"type\":\"array\"}");
+
+		assertThat(CachingLlmClient.key(plain)).as("requests without a schema keep their old key")
+				.isEqualTo(keyBeforeSchemas("model-a", "v1", "low", "1000", "system", "user text"));
+		assertThat(CachingLlmClient.key(withSchema)).isNotEqualTo(CachingLlmClient.key(plain));
+		assertThat(CachingLlmClient.key(withSchema)).isNotEqualTo(CachingLlmClient.key(otherSchema));
+	}
+
+	/** The key as computed before output schemas existed: SHA-256 over length-prefixed fields. */
+	private static String keyBeforeSchemas(String... fields) throws NoSuchAlgorithmException {
+		StringBuilder material = new StringBuilder();
+		for (String field : fields) {
+			material.append(field.length()).append(':').append(field).append('\n');
+		}
+		return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+				.digest(material.toString().getBytes(StandardCharsets.UTF_8)));
+	}
+
+	@Test
+	void evictRemovesTheStoredAnswerSoTheNextCallAsksAgain() throws IOException {
+		CachingLlmClient client = new CachingLlmClient(counting, directory, jsonMapper, clock);
+		LlmRequest request = request("model-a", "v1", "low", 1000);
+		client.complete(request);
+
+		client.evict(request);
+
+		assertThat(cacheFiles()).isEmpty();
+		assertThat(client.complete(request).cacheHit()).isFalse();
+		assertThat(calls).hasValue(2);
+		client.evict(request("model-b", "v1", "low", 1000)); // nothing stored: no error
+	}
+
+	@Test
+	void evictThroughMaskingRemovesTheFileThatCompleteWrote() throws IOException {
+		LlmClient chain = new PersonalDataMaskingLlmClient(new CachingLlmClient(counting, directory, jsonMapper,
+				clock));
+		LlmRequest request = new LlmRequest("model-a", "system", "Write to jane@example.com.", 1000, "v1", "low");
+		chain.complete(request);
+		assertThat(cacheFiles()).hasSize(1);
+
+		chain.evict(request);
+
+		assertThat(cacheFiles()).isEmpty();
 	}
 
 	@Test

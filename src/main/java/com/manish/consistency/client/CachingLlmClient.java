@@ -58,12 +58,34 @@ public class CachingLlmClient implements LlmClient {
 		return response;
 	}
 
-	/** Hex SHA-256 over every request field, each length-prefixed so different splits can never collide. */
+	/** Deletes the stored answer to this request, if any, so the next call asks the delegate again. */
+	@Override
+	public void evict(LlmRequest request) {
+		String key = key(request);
+		Path file = directory.resolve(key + ".json");
+		try {
+			boolean deleted = Files.deleteIfExists(file);
+			log.debug("LLM cache evict: key={} deleted={}", shortKey(key), deleted);
+		}
+		catch (IOException ex) {
+			log.error("Could not delete LLM cache file {} in {}", file.getFileName(), directory, ex);
+		}
+		delegate.evict(request);
+	}
+
+	/**
+	 * Hex SHA-256 over every request field, each length-prefixed so different splits can never collide. The output
+	 * schema is added only when present, so requests without one keep the keys they had before schemas existed.
+	 */
 	static String key(LlmRequest request) {
 		StringBuilder material = new StringBuilder();
 		for (String field : new String[] { request.model(), request.promptVersion(), request.effort(),
 				Integer.toString(request.maxTokens()), request.systemPrompt(), request.userPrompt() }) {
 			material.append(field.length()).append(':').append(field).append('\n');
+		}
+		if (request.hasOutputSchema()) {
+			material.append("schema=").append(request.outputSchema().length()).append(':')
+					.append(request.outputSchema()).append('\n');
 		}
 		try {
 			byte[] digest = MessageDigest.getInstance("SHA-256")
