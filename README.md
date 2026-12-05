@@ -171,8 +171,28 @@ decides:** the LLM proposes facts with a verbatim quote, and code checks them, p
   words, a month without a day) is kept as TEXT.
 - **Spreadsheets (code, no LLM).** Below the header row, each number or date cell becomes a fact:
   - entity = sheet name, attribute = the row's first text cell, qualifier = column header;
-  - a currency token such as "(£m)" or "€k" sets the currency and is applied as an exact scale;
+  - a currency token such as "(£m)" or "€k" sets the currency and is applied as an exact scale. Precedence: a
+    token in the column header beats one in the row label, which beats one in a title row above the header
+    ("Profit and loss (£000)"). Percentages and dates never take a currency;
+  - value cells are numbers, dates, and text cells that parse cleanly as money with a currency, a percentage or a
+    full date ("≤ £500,000", "12.5%", "31 March 2026"). Plain words are ignored;
+  - the row label is the leftmost text column whose values are unique within the sheet. If none is unique, it is
+    the first two label cells together, plus the row reference if that is still not unique;
+  - a column of month dates (or of dates as the leftmost label) is a label column, shown like "Apr-25" and treated
+    as periods;
+  - when most row labels are periods (Apr-25, FY2026, Q1 2026, 2025-26) and most column headers are not, the
+    roles swap: attribute = column header, qualifier = period. When a label combines a subject and a month, the
+    attribute is the subject plus the column header ("Wakefield Electricity (kWh)"), and the qualifier is the month;
+  - a code-like row label (no spaces, contains a digit, e.g. CX-26-001) is joined to the row's next text cell,
+    e.g. "CX-26-001 Five-axis machining centre";
+  - two facts of a sheet never share attribute + qualifier. A header keeps its currency token if dropping it would
+    make two headers equal ("List price (GBP)" and "List price (EUR)"). Any remaining clash gets the cell reference;
+  - the header row is the first row whose leftmost block of adjacent cells is at least two text cells, so a side
+    note after a blank column ("GBP→EUR rate | 1.17") doesn't hide it;
   - "%" cells are stored in percentage points.
+
+  `./gradlew test --tests '*SpreadsheetFactsReportTest'` runs this over every `.xlsx` in `samples/` and writes
+  `build/spreadsheet-facts-report.txt`.
 - **Unreadable replies.** A reply that isn't JSON with a `facts` array is evicted from the response cache, so a
   retry can't return the same bad answer, and asked for once more. If it is still unreadable, the document goes
   to FAILED.
@@ -214,7 +234,15 @@ display and as a soft signal.
   currencies.
 - Category is unreliable across documents: LLM labels vary, and spreadsheet facts are only FINANCIAL, DATE_DEADLINE
   or OTHER (from the cell format). So candidate lookup ignores it, and it is for display and a soft signal only.
-- Spreadsheet facts assume rows are line items and columns are periods or versions.
+- Spreadsheet facts assume rows are line items and columns are periods or versions, unless the row labels are
+  periods. A title-row currency applies to every plain number on the sheet, including counts such as headcount
+  if they share it. A date column counts as a period label only if it holds first-of-month dates or is the leftmost
+  label column. Text cells are read only as money, percentages or dates (not durations or bare numbers).
+- Formula results are rounded half-up to 6 decimal places (a ratio cached as 0.586776859504132 is stored as
+  0.586777), because their display is already rounded. Typed values are never rounded: one with more than 6
+  decimal places, or too large for `DECIMAL(20,6)`, is skipped.
+- With a code-like label, the "next text cell" may not be the most descriptive one (e.g. a certificate number
+  joined to the certifying body rather than the standard).
 - Structured output depends on model support. If the API rejects the schema, set
   `consistency.llm.structured-output=false`; replies are always checked in code anyway.
 

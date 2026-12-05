@@ -44,13 +44,15 @@ public final class ValueNormaliser {
 			Pattern.CASE_INSENSITIVE);
 
 	/**
-	 * Bounds in front of a value ("up to £50", "within 30 days", "at least 3%"). Ignored when parsing, but kept in
+	 * Bounds in front of a value ("up to £50", "within 30 days", "at least 3%", "≤ £500,000", "> 10%"). Ignored when
+	 * parsing, but kept in
 	 * value_text, so a bound is never silently compared as an exact value. Hedges such as "about" are not bounds:
 	 * such values stay as text.
 	 */
-	private static final Pattern LEADING_QUALIFIER = Pattern.compile("^(?:up to(?: a maximum of)?|within|"
+	private static final Pattern LEADING_QUALIFIER = Pattern.compile("^(?:(?:up to(?: a maximum of)?|within|"
 			+ "at least|at most|no more than|not more than|no less than|not less than|more than|less than|over|under|"
-			+ "a maximum of|a minimum of|maximum of|minimum of|maximum|minimum|max\\.?|min\\.?)\\s+",
+			+ "a maximum of|a minimum of|maximum of|minimum of|maximum|minimum|max\\.?|min\\.?)\\s+"
+			+ "|[<>≤≥⩽⩾]=?\\s*)",
 			Pattern.CASE_INSENSITIVE);
 
 	private static final BigDecimal PENCE_PER_POUND = BigDecimal.valueOf(100);

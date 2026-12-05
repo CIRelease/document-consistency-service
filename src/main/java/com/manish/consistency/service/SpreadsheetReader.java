@@ -29,7 +29,8 @@ import org.springframework.stereotype.Component;
  * Reads every non-blank cell of an XLSX workbook with its displayed value, raw value and header context.
  * <p>
  * Formulas are never evaluated: formula cells report the result cached in the file. Dates are reported as ISO.
- * The header row of a sheet is the first row with at least two non-blank cells that are all text.
+ * The header row of a sheet is the first row whose leftmost block of adjacent cells has at least two cells, all
+ * text (see {@link #qualifiesAsHeader(List, List)}).
  */
 @Component
 public class SpreadsheetReader {
@@ -103,10 +104,22 @@ public class SpreadsheetReader {
 		return new Spreadsheet.Sheet(sheet.getSheetName(), headerRow == null ? null : headerRow.rowNumber(), rows);
 	}
 
-	/** At least two non-blank cells, all of them text (no numbers, dates, booleans or errors). */
+	/**
+	 * The row's leftmost block of adjacent non-blank cells has at least two cells, all of them text (no numbers,
+	 * dates, booleans or errors). Cells after a blank column are not judged, so a side note next to the header (e.g.
+	 * "Exchange rate | 1.17" beyond an empty column) does not hide it.
+	 */
+	static boolean qualifiesAsHeader(List<Spreadsheet.ValueType> types, List<Integer> columns) {
+		int block = 1;
+		while (block < columns.size() && columns.get(block) == columns.get(block - 1) + 1) {
+			block++;
+		}
+		return block >= 2 && types.subList(0, block).stream().allMatch(type -> type == Spreadsheet.ValueType.TEXT);
+	}
+
 	private static boolean qualifiesAsHeader(RawRow row) {
-		return row.cells().size() >= 2
-				&& row.cells().stream().allMatch(cell -> cell.type() == Spreadsheet.ValueType.TEXT);
+		return qualifiesAsHeader(row.cells().stream().map(RawCell::type).toList(),
+				row.cells().stream().map(RawCell::column).toList());
 	}
 
 	/**
