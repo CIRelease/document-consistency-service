@@ -7,6 +7,9 @@ spring:
 
 consistency:
   # storage.directory is set to a fresh temporary directory by TempStorageDirectoryInitializer.
+  extraction:
+    # Run extraction on the uploading thread, so tests see the result without waiting.
+    async: false
   llm:
     cache-directory: ./build/test-data/llm-cache
     api-key: ""

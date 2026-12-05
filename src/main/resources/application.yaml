@@ -58,3 +58,7 @@ consistency:
     api-key: ${ANTHROPIC_API_KEY:}
   web:
     display-time-zone: Europe/London
+  extraction:
+    async: true
+    threads: 2
+    queue-capacity: 100

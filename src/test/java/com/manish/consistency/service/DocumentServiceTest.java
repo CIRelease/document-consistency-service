@@ -19,10 +19,12 @@ import java.util.Optional;
 import com.manish.consistency.exception.DuplicateDocumentException;
 import com.manish.consistency.model.Document;
 import com.manish.consistency.model.Workspace;
+import com.manish.consistency.repository.DocumentChunkRepository;
 import com.manish.consistency.repository.DocumentRepository;
 import com.manish.consistency.support.TestFiles;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.mock.web.MockMultipartFile;
@@ -49,7 +51,8 @@ class DocumentServiceTest {
 		when(documentRepository.findFirstByWorkspaceIdAndSha256AndStatusNotIn(anyLong(), anyString(), anyCollection()))
 				.thenReturn(Optional.empty());
 		Clock clock = Clock.fixed(Instant.parse("2026-12-05T12:00:00Z"), ZoneOffset.UTC);
-		service = new DocumentService(documentRepository, workspaceService, storage, auditService, clock);
+		service = new DocumentService(documentRepository, workspaceService, storage, auditService,
+				mock(DocumentChunkRepository.class), mock(ApplicationEventPublisher.class), clock);
 	}
 
 	@Test

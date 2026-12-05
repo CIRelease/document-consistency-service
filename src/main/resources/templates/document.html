@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en-GB" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(~{::title}, ~{::main})}">
+<head>
+    <title th:text="${document.originalFilename} + ' · Document Consistency Service'">Document · Document Consistency Service</title>
+</head>
+<body>
+<main>
+    <p class="breadcrumb"><a th:href="@{/}">Documents</a> ›</p>
+    <h1 th:text="${document.originalFilename}">report.pdf</h1>
+
+    <dl class="meta">
+        <dt>Status</dt>
+        <dd><span class="badge" th:classappend="${'badge-' + #strings.toLowerCase(document.status)}"
+                  th:text="${#strings.replace(document.status, '_', ' ')}">PROCESSING</span></dd>
+        <dt>Format</dt>
+        <dd th:text="${document.fileFormat} + ', ' + ${@display.size(document.sizeBytes)}">PDF, 12.3 KB</dd>
+        <dt>Uploaded</dt>
+        <dd><span th:text="${document.uploadedBy}">Jane Doe</span>,
+            <time th:datetime="${@display.utc(document.uploadedAt)}" th:title="${@display.utc(document.uploadedAt)}"
+                  th:text="${@display.time(document.uploadedAt)}">5 Dec 2026, 13:09</time></dd>
+    </dl>
+
+    <p class="flash flash-error" th:if="${document.failureReason}" th:text="${document.failureReason}">
+        The file is corrupt or could not be read.</p>
+
+    <h2>Extracted text</h2>
+    <p class="empty" th:if="${#lists.isEmpty(chunks)}">No text has been extracted yet.</p>
+
+    <table class="chunks" th:unless="${#lists.isEmpty(chunks)}">
+        <thead>
+        <tr>
+            <th>#</th>
+            <th>Location</th>
+            <th>Text</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="chunk : ${chunks}">
+            <td class="num" th:text="${chunk.seq + 1}">1</td>
+            <td class="location">
+                <span th:text="${chunk.locationLabel}">Page 1</span>
+                <span class="hint" th:text="${#strings.toLowerCase(#strings.replace(chunk.locationType, '_', ' '))}">page</span>
+            </td>
+            <td class="chunk-text" th:text="${chunk.text}">Text</td>
+        </tr>
+        </tbody>
+    </table>
+</main>
+</body>
+</html>

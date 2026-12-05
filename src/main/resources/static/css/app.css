@@ -135,6 +135,44 @@ td.num {
     white-space: nowrap;
 }
 
+/* Document detail */
+.breadcrumb {
+    margin-bottom: 0;
+    color: #616e7c;
+}
+
+dl.meta {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.35rem 1rem;
+}
+
+dl.meta dt {
+    font-weight: 600;
+}
+
+dl.meta dd {
+    margin: 0;
+}
+
+table.chunks td.location {
+    white-space: nowrap;
+    vertical-align: top;
+}
+
+table.chunks td.location .hint {
+    display: block;
+    font-size: 0.8rem;
+}
+
+table.chunks td.chunk-text {
+    white-space: pre-wrap;
+}
+
+table.chunks td.num {
+    vertical-align: top;
+}
+
 /* Status badges */
 .badge {
     display: inline-block;

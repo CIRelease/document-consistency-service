@@ -3,6 +3,8 @@ package com.manish.consistency.model;
 import java.time.Instant;
 import java.util.Objects;
 
+import com.manish.consistency.exception.InvalidStateException;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -25,6 +27,9 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Table(name = "document")
 public class Document {
+
+	/** Column size limit from V1__init.sql. */
+	public static final int MAX_FAILURE_REASON_LENGTH = 1000;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -55,7 +60,7 @@ public class Document {
 	@Column(nullable = false, length = 32)
 	private DocumentStatus status;
 
-	@Column(name = "failure_reason", length = 1000)
+	@Column(name = "failure_reason", length = MAX_FAILURE_REASON_LENGTH)
 	private String failureReason;
 
 	@Column(name = "uploaded_by", nullable = false, updatable = false)
@@ -89,6 +94,31 @@ public class Document {
 		this.uploadedBy = Objects.requireNonNull(uploadedBy);
 		this.uploadedAt = Objects.requireNonNull(uploadedAt);
 		this.status = DocumentStatus.UPLOADED;
+	}
+
+	/** UPLOADED → PROCESSING, when text extraction starts. */
+	public void startProcessing() {
+		requireStatus(DocumentStatus.UPLOADED);
+		this.status = DocumentStatus.PROCESSING;
+	}
+
+	/** UPLOADED or PROCESSING → FAILED, with a short reason shown to analysts. */
+	public void markFailed(String reason) {
+		requireStatus(DocumentStatus.UPLOADED, DocumentStatus.PROCESSING);
+		this.status = DocumentStatus.FAILED;
+		String text = Objects.requireNonNull(reason);
+		this.failureReason = text.length() > MAX_FAILURE_REASON_LENGTH
+				? text.substring(0, MAX_FAILURE_REASON_LENGTH - 1) + "…"
+				: text;
+	}
+
+	private void requireStatus(DocumentStatus... allowed) {
+		for (DocumentStatus candidate : allowed) {
+			if (status == candidate) {
+				return;
+			}
+		}
+		throw new InvalidStateException("Document " + id + " is " + status + "; this change is not allowed.");
 	}
 
 	public Long getId() {

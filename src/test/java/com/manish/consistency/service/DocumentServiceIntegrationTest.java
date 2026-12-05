@@ -71,8 +71,9 @@ class DocumentServiceIntegrationTest {
 		assertThat(document.uploadedAt()).isNotNull();
 		assertThat(document.sizeBytes()).isPositive();
 
+		// The first event is the upload; extraction (synchronous in tests) records the next one.
 		List<AuditEvent> events = auditEventRepository.findByDocumentIdOrderByIdAsc(document.id());
-		assertThat(events).singleElement().satisfies(event -> {
+		assertThat(events).first().satisfies(event -> {
 			assertThat(event.getEventType()).isEqualTo(AuditEventType.DOCUMENT_UPLOADED);
 			assertThat(event.getActor()).isEqualTo(ANALYST);
 			assertThat(event.getPayload()).contains("\"originalFilename\"", "report.pdf", "\"sha256\"");
@@ -82,9 +83,10 @@ class DocumentServiceIntegrationTest {
 	@Test
 	void zipBasedFormatsAreAccepted() {
 		String marker = TestFiles.unique();
-		DocumentResponse docx = documentService.upload(workspaceId, file("letter.docx", TestFiles.zip(marker)), ANALYST);
-		DocumentResponse xlsx = documentService.upload(workspaceId,
-				file("figures.xlsx", TestFiles.zip(marker + "-x")), ANALYST);
+		DocumentResponse docx = documentService.upload(workspaceId, file("letter.docx", TestFiles.docx(marker)),
+				ANALYST);
+		DocumentResponse xlsx = documentService.upload(workspaceId, file("figures.xlsx", TestFiles.xlsx(marker)),
+				ANALYST);
 
 		assertThat(docx.fileFormat()).isEqualTo(FileFormat.DOCX);
 		assertThat(xlsx.fileFormat()).isEqualTo(FileFormat.XLSX);

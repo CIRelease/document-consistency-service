@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
@@ -38,6 +39,13 @@ public class DocumentPageController {
 	public String documents(Model model) {
 		model.addAttribute("documents", documentService.list(workspaceService.defaultWorkspaceId(), null));
 		return "documents";
+	}
+
+	@GetMapping("/documents/{documentId}")
+	public String document(@PathVariable long documentId, Model model) {
+		model.addAttribute("document", documentService.get(documentId));
+		model.addAttribute("chunks", documentService.listChunks(documentId));
+		return "document";
 	}
 
 	@PostMapping("/documents")

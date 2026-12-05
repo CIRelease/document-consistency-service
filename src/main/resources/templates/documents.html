@@ -34,7 +34,7 @@
         </thead>
         <tbody>
         <tr th:each="doc : ${documents}">
-            <td th:text="${doc.originalFilename}">report.pdf</td>
+            <td><a th:href="@{/documents/{id}(id=${doc.id})}" th:text="${doc.originalFilename}">report.pdf</a></td>
             <td th:text="${doc.fileFormat}">PDF</td>
             <td class="num" th:text="${@display.size(doc.sizeBytes)}">12.3 KB</td>
             <td><span class="badge" th:classappend="${'badge-' + #strings.toLowerCase(doc.status)}"

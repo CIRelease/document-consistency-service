@@ -1,0 +1,11 @@
+package com.manish.consistency.repository;
+
+import java.util.List;
+
+import com.manish.consistency.model.DocumentChunk;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface DocumentChunkRepository extends JpaRepository<DocumentChunk, Long> {
+
+	List<DocumentChunk> findByDocumentIdOrderBySeqAsc(Long documentId);
+}

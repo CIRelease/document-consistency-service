@@ -7,7 +7,7 @@ import com.manish.consistency.model.DocumentStatus;
 import com.manish.consistency.model.FileFormat;
 
 /**
- * A document as shown to API clients and pages.
+ * A document as shown to API clients and pages. {@code failureReason} is set only when the status is FAILED.
  */
 public record DocumentResponse(
 		long id,
@@ -15,6 +15,7 @@ public record DocumentResponse(
 		FileFormat fileFormat,
 		long sizeBytes,
 		DocumentStatus status,
+		String failureReason,
 		String uploadedBy,
 		Instant uploadedAt,
 		String decidedBy,
@@ -22,7 +23,7 @@ public record DocumentResponse(
 
 	public static DocumentResponse from(Document document) {
 		return new DocumentResponse(document.getId(), document.getOriginalFilename(), document.getFileFormat(),
-				document.getSizeBytes(), document.getStatus(), document.getUploadedBy(), document.getUploadedAt(),
-				document.getDecidedBy(), document.getDecidedAt());
+				document.getSizeBytes(), document.getStatus(), document.getFailureReason(), document.getUploadedBy(),
+				document.getUploadedAt(), document.getDecidedBy(), document.getDecidedAt());
 	}
 }

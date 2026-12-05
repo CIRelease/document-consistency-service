@@ -94,15 +94,19 @@ class DocumentApiIntegrationTest {
 		mvc.post().uri("/api/v1/workspaces/{id}/documents", workspaceId).multipart().file(pdf())
 				.header(DocumentController.ANALYST_HEADER, "Audit Tester").exchange();
 
-		assertThat(mvc.get().uri("/api/v1/workspaces/{id}/documents?status=UPLOADED", workspaceId))
+		// Extraction runs synchronously in tests, so the document is already PROCESSING and the newest events are
+		// the extraction (by "system") and, before it, the upload (by the analyst).
+		assertThat(mvc.get().uri("/api/v1/workspaces/{id}/documents?status=PROCESSING", workspaceId))
 				.hasStatusOk()
 				.bodyJson()
-				.hasPathSatisfying("$[0].status", v -> v.assertThat().isEqualTo("UPLOADED"));
+				.hasPathSatisfying("$[0].status", v -> v.assertThat().isEqualTo("PROCESSING"));
 		assertThat(mvc.get().uri("/api/v1/workspaces/{id}/audit-events", workspaceId))
 				.hasStatusOk()
 				.bodyJson()
-				.hasPathSatisfying("$[0].eventType", v -> v.assertThat().isEqualTo("DOCUMENT_UPLOADED"))
-				.hasPathSatisfying("$[0].actor", v -> v.assertThat().isEqualTo("Audit Tester"));
+				.hasPathSatisfying("$[0].eventType", v -> v.assertThat().isEqualTo("DOCUMENT_EXTRACTED"))
+				.hasPathSatisfying("$[0].actor", v -> v.assertThat().isEqualTo("system"))
+				.hasPathSatisfying("$[1].eventType", v -> v.assertThat().isEqualTo("DOCUMENT_UPLOADED"))
+				.hasPathSatisfying("$[1].actor", v -> v.assertThat().isEqualTo("Audit Tester"));
 	}
 
 	@Test

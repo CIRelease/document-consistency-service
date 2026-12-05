@@ -7,7 +7,17 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * Typed application settings bound from the {@code consistency.*} properties.
  */
 @ConfigurationProperties("consistency")
-public record AppProperties(@DefaultValue Storage storage, @DefaultValue Llm llm, @DefaultValue Web web) {
+public record AppProperties(@DefaultValue Storage storage, @DefaultValue Llm llm, @DefaultValue Web web,
+		@DefaultValue Extraction extraction) {
+
+	/**
+	 * Background text extraction. With {@code async=false} extraction runs on the calling thread (used in tests).
+	 */
+	public record Extraction(
+			@DefaultValue("true") boolean async,
+			@DefaultValue("2") int threads,
+			@DefaultValue("100") int queueCapacity) {
+	}
 
 	/**
 	 * Where uploaded original files are kept.

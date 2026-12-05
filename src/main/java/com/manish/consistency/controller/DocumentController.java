@@ -3,6 +3,7 @@ package com.manish.consistency.controller;
 import java.net.URI;
 import java.util.List;
 
+import com.manish.consistency.dto.ChunkResponse;
 import com.manish.consistency.dto.DocumentResponse;
 import com.manish.consistency.model.DocumentStatus;
 import com.manish.consistency.service.DocumentService;
@@ -97,5 +98,17 @@ public class DocumentController {
 					schema = @Schema(implementation = ProblemDetail.class)))
 	public DocumentResponse get(@PathVariable long documentId) {
 		return documentService.get(documentId);
+	}
+
+	@GetMapping("/documents/{documentId}/chunks")
+	@Operation(summary = "List a document's text chunks",
+			description = "Chunks in document order, each with its location (page, paragraph, table row or sheet "
+					+ "cells). Empty until text extraction has finished.")
+	@ApiResponse(responseCode = "200", description = "The chunks")
+	@ApiResponse(responseCode = "404", description = "Document not found",
+			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public List<ChunkResponse> chunks(@PathVariable long documentId) {
+		return documentService.listChunks(documentId);
 	}
 }

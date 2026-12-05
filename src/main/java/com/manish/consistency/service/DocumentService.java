@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.manish.consistency.dto.ChunkResponse;
 import com.manish.consistency.dto.DocumentResponse;
 import com.manish.consistency.exception.DuplicateDocumentException;
 import com.manish.consistency.exception.InvalidRequestException;
@@ -20,9 +21,11 @@ import com.manish.consistency.model.Document;
 import com.manish.consistency.model.DocumentStatus;
 import com.manish.consistency.model.FileFormat;
 import com.manish.consistency.model.Workspace;
+import com.manish.consistency.repository.DocumentChunkRepository;
 import com.manish.consistency.repository.DocumentRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -51,19 +54,25 @@ public class DocumentService {
 	private final WorkspaceService workspaceService;
 	private final DocumentStorage documentStorage;
 	private final AuditService auditService;
+	private final DocumentChunkRepository chunkRepository;
+	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
 
 	public DocumentService(DocumentRepository documentRepository, WorkspaceService workspaceService,
-			DocumentStorage documentStorage, AuditService auditService, Clock clock) {
+			DocumentStorage documentStorage, AuditService auditService, DocumentChunkRepository chunkRepository,
+			ApplicationEventPublisher eventPublisher, Clock clock) {
 		this.documentRepository = documentRepository;
 		this.workspaceService = workspaceService;
 		this.documentStorage = documentStorage;
 		this.auditService = auditService;
+		this.chunkRepository = chunkRepository;
+		this.eventPublisher = eventPublisher;
 		this.clock = clock;
 	}
 
 	/**
-	 * Validates, stores and records an uploaded file as a new document in status UPLOADED.
+	 * Validates, stores and records an uploaded file as a new document in status UPLOADED. Text extraction starts
+	 * in the background once the upload has committed.
 	 *
 	 * @throws InvalidRequestException    if the analyst name is invalid or the file is empty (400)
 	 * @throws ResourceNotFoundException  if the workspace does not exist (404)
@@ -118,6 +127,7 @@ public class DocumentService {
 		payload.put("sizeBytes", stored.sizeBytes());
 		payload.put("sha256", stored.sha256());
 		auditService.record(workspace, document, analyst, AuditEventType.DOCUMENT_UPLOADED, payload);
+		eventPublisher.publishEvent(new DocumentUploadedEvent(document.getId()));
 
 		log.info("Document {} uploaded ({}, {} bytes)", document.getId(), format, stored.sizeBytes());
 		log.debug("Document {} original filename: {}", document.getId(), filename);
@@ -140,6 +150,15 @@ public class DocumentService {
 		return documentRepository.findById(documentId)
 				.map(DocumentResponse::from)
 				.orElseThrow(() -> new ResourceNotFoundException("Document " + documentId + " was not found."));
+	}
+
+	/** The document's chunks in document order, or a 404 if the document does not exist. */
+	@Transactional(readOnly = true)
+	public List<ChunkResponse> listChunks(long documentId) {
+		if (!documentRepository.existsById(documentId)) {
+			throw new ResourceNotFoundException("Document " + documentId + " was not found.");
+		}
+		return chunkRepository.findByDocumentIdOrderBySeqAsc(documentId).stream().map(ChunkResponse::from).toList();
 	}
 
 	private static boolean isLiveDuplicateViolation(DataIntegrityViolationException ex) {
