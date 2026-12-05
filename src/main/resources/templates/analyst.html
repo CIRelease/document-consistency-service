@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en-GB" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(~{::title}, ~{::main})}">
+<head>
+    <title>Your name · Document Consistency Service</title>
+</head>
+<body>
+<main>
+    <h1>Who is reviewing?</h1>
+    <p class="hint">Your name is recorded against uploads and decisions in the audit log.
+        This identifies you; it is not a login.</p>
+
+    <p class="flash flash-error" th:if="${errorMessage}" th:text="${errorMessage}">Enter your name.</p>
+
+    <form class="analyst-form" method="post" th:action="@{/analyst}">
+        <label for="name">Your name</label>
+        <input id="name" name="name" type="text" minlength="2" maxlength="60" required autofocus
+               th:value="${name}">
+        <input type="hidden" name="next" th:value="${next}">
+        <button type="submit">Continue</button>
+    </form>
+</main>
+</body>
+</html>

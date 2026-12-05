@@ -7,17 +7,23 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
 
 /**
- * Full application context against the local {@code consistency_test} schema, rebuilt from empty by Flyway.
+ * Full application context against the local {@code consistency_test} schema, rebuilt from empty by Flyway,
+ * with uploaded files in a temporary directory and MockMvc available. All integration tests share this one
+ * configuration, so the context (and the schema clean) happens once per run.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @SpringBootTest
+@AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(CleanMigrateFlywayConfig.class)
+@ContextConfiguration(initializers = TempStorageDirectoryInitializer.class)
 public @interface IntegrationTest {
 }

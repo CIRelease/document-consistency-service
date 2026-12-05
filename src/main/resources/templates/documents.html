@@ -7,7 +7,48 @@
 <body>
 <main>
     <h1>Documents</h1>
-    <p class="empty">No documents yet.</p>
+
+    <p class="flash flash-success" th:if="${successMessage}" th:text="${successMessage}">Uploaded.</p>
+    <p class="flash flash-error" th:if="${errorMessage}" th:text="${errorMessage}">Something went wrong.</p>
+
+    <form class="upload" method="post" th:action="@{/documents}" enctype="multipart/form-data">
+        <label for="file">Upload a document (PDF, DOCX or XLSX, up to 50 MB)</label>
+        <input id="file" name="file" type="file" accept=".pdf,.docx,.xlsx" required>
+        <button type="submit">Upload</button>
+    </form>
+
+    <p class="empty" th:if="${#lists.isEmpty(documents)}">No documents yet.</p>
+
+    <table th:unless="${#lists.isEmpty(documents)}">
+        <thead>
+        <tr>
+            <th>Filename</th>
+            <th>Format</th>
+            <th>Size</th>
+            <th>Status</th>
+            <th>Uploaded by</th>
+            <th>Uploaded at</th>
+            <th>Decided by</th>
+            <th>Decided at</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="doc : ${documents}">
+            <td th:text="${doc.originalFilename}">report.pdf</td>
+            <td th:text="${doc.fileFormat}">PDF</td>
+            <td class="num" th:text="${@display.size(doc.sizeBytes)}">12.3 KB</td>
+            <td><span class="badge" th:classappend="${'badge-' + #strings.toLowerCase(doc.status)}"
+                      th:text="${#strings.replace(doc.status, '_', ' ')}">UPLOADED</span></td>
+            <td th:text="${doc.uploadedBy}">Jane Doe</td>
+            <td><time th:datetime="${@display.utc(doc.uploadedAt)}" th:title="${@display.utc(doc.uploadedAt)}"
+                      th:text="${@display.time(doc.uploadedAt)}">5 Dec 2026, 13:09</time></td>
+            <td th:text="${doc.decidedBy}"></td>
+            <td><time th:if="${doc.decidedAt}" th:datetime="${@display.utc(doc.decidedAt)}"
+                      th:title="${@display.utc(doc.decidedAt)}"
+                      th:text="${@display.time(doc.decidedAt)}"></time></td>
+        </tr>
+        </tbody>
+    </table>
 </main>
 </body>
 </html>

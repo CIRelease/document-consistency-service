@@ -6,8 +6,7 @@ spring:
     clean-disabled: false
 
 consistency:
-  storage:
-    directory: ./build/test-data/files
+  # storage.directory is set to a fresh temporary directory by TempStorageDirectoryInitializer.
   llm:
     cache-directory: ./build/test-data/llm-cache
     api-key: ""

@@ -28,12 +28,128 @@ body {
     color: #fff;
 }
 
+.site-header .analyst {
+    margin-left: auto;
+    color: #cbd2d9;
+    font-size: 0.9rem;
+}
+
+.site-header .analyst strong {
+    color: #fff;
+}
+
+.site-header .analyst a {
+    color: #9fb3c8;
+}
+
 main {
-    max-width: 960px;
+    max-width: 1100px;
     margin: 2rem auto;
     padding: 0 1.5rem;
 }
 
-.empty {
+.empty,
+.hint {
     color: #616e7c;
 }
+
+/* Flash messages */
+.flash {
+    padding: 0.75rem 1rem;
+    border-radius: 4px;
+    border: 1px solid transparent;
+}
+
+.flash-success {
+    background: #e3f9e5;
+    border-color: #91d79b;
+    color: #0e5814;
+}
+
+.flash-error {
+    background: #ffe3e3;
+    border-color: #f29b9b;
+    color: #8a041a;
+}
+
+/* Forms */
+form.upload,
+form.analyst-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 1.5rem 0;
+    padding: 1rem;
+    background: #fff;
+    border: 1px solid #d9e2ec;
+    border-radius: 4px;
+}
+
+form.upload label,
+form.analyst-form label {
+    flex-basis: 100%;
+    font-weight: 600;
+}
+
+form.analyst-form input[type="text"] {
+    padding: 0.4rem 0.5rem;
+    min-width: 18rem;
+}
+
+button {
+    padding: 0.45rem 1rem;
+    border: none;
+    border-radius: 4px;
+    background: #2f6fde;
+    color: #fff;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #2459b8;
+}
+
+/* Tables */
+table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+    font-size: 0.92rem;
+}
+
+th,
+td {
+    text-align: left;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid #e4e7eb;
+}
+
+th {
+    background: #f0f4f8;
+    font-weight: 600;
+}
+
+td.num {
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* Status badges */
+.badge {
+    display: inline-block;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    background: #e4e7eb;
+    color: #3e4c59;
+}
+
+.badge-uploaded { background: #dceefb; color: #0b4f8a; }
+.badge-processing { background: #fff3c4; color: #8d6708; }
+.badge-review_required { background: #ffe8d9; color: #9c3a07; }
+.badge-accepted { background: #e3f9e5; color: #0e5814; }
+.badge-rejected { background: #ffe3e3; color: #8a041a; }
+.badge-failed { background: #3e4c59; color: #fff; }

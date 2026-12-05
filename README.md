@@ -5,7 +5,8 @@ facts with their exact location, checks them within the document and against the
 asks the user to resolve every conflict before the document is accepted. Older statements are marked SUPERSEDED or
 INCORRECT, never deleted.
 
-> Status: project skeleton. Upload, extraction and conflict detection are added in later steps.
+> Status: documents can be uploaded and are stored in status UPLOADED. Extraction and conflict detection are added
+> in later steps.
 
 ## Prerequisites
 
@@ -47,6 +48,43 @@ Alternatively, copy `src/main/resources/application-local.example.yaml` to
 | http://localhost:8080/swagger-ui.html     | Swagger UI            |
 | http://localhost:8080/v3/api-docs         | OpenAPI document      |
 | http://localhost:8080/actuator/health     | Health check          |
+
+## Analyst identity
+
+There is no login in this version. Analysts **identify** themselves (this is not authentication):
+
+- **Pages:** the first visit asks for your name (2 to 60 characters), which is kept in the HTTP session and
+  shown in the header ("Working as … · Change").
+- **API:** every request that changes something must send the header `X-Analyst-Name`. If it is missing or
+  invalid, the response is `400` with a ProblemDetail body.
+
+The name is recorded as the uploader and as the actor in the audit log.
+
+## API
+
+All errors are RFC 9457 ProblemDetail (`application/problem+json`). Full details are in Swagger UI.
+
+| Method and path                                         | What                                               |
+|---------------------------------------------------------|----------------------------------------------------|
+| `POST /api/v1/workspaces/{workspaceId}/documents`        | Upload (multipart field `file`); `202` + Location  |
+| `GET  /api/v1/workspaces/{workspaceId}/documents?status=`| List documents, newest first                       |
+| `GET  /api/v1/documents/{documentId}`                    | One document                                       |
+| `GET  /api/v1/workspaces/{workspaceId}/audit-events`     | Audit log, newest first (at most 200)              |
+
+```bash
+curl -i -H 'X-Analyst-Name: Jane Doe' -F file=@report.pdf http://localhost:8080/api/v1/workspaces/1/documents
+```
+
+Uploads are checked by extension **and** content signature (PDF, or ZIP for DOCX/XLSX). Files are stored
+under `consistency.storage.directory` named by their SHA-256, never by the original filename. The same file
+cannot be a live document twice in a workspace (`409`), but can be uploaded again once the earlier copy has
+been rejected or has failed.
+
+## Known limitations
+
+- A page upload larger than 50 MB gets the JSON `413` ProblemDetail rather than a message on the page,
+  because the size limit is enforced before the page controller runs.
+- The pages have no CSRF protection, because there is no login yet.
 
 ## Next steps (out of scope for the first version)
 

@@ -7,12 +7,18 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * Typed application settings bound from the {@code consistency.*} properties.
  */
 @ConfigurationProperties("consistency")
-public record AppProperties(@DefaultValue Storage storage, @DefaultValue Llm llm) {
+public record AppProperties(@DefaultValue Storage storage, @DefaultValue Llm llm, @DefaultValue Web web) {
 
 	/**
 	 * Where uploaded original files are kept.
 	 */
 	public record Storage(@DefaultValue("./data/files") String directory) {
+	}
+
+	/**
+	 * Settings for the HTML pages. Timestamps are stored in UTC and shown in this time zone.
+	 */
+	public record Web(@DefaultValue("Europe/London") String displayTimeZone) {
 	}
 
 	/**

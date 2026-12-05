@@ -14,6 +14,10 @@
         <a th:href="@{/}">Documents</a>
         <a th:href="@{/audit}">Audit log</a>
     </nav>
+    <span class="analyst" th:if="${analystName}">
+        Working as <strong th:text="${analystName}">Name</strong> ·
+        <a th:href="@{/analyst}">Change</a>
+    </span>
 </header>
 <main th:replace="${content}">
     <p>Page content goes here.</p>

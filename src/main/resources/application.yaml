@@ -24,6 +24,13 @@ spring:
     problemdetails:
       enabled: true
 
+server:
+  servlet:
+    session:
+      # Cookie only: no ";jsessionid=..." URL rewriting, which broke the first redirect after the analyst form
+      # (404 on "/;jsessionid=...") and would also expose session IDs in URLs, browser history and logs.
+      tracking-modes: cookie
+
 management:
   endpoints:
     web:
@@ -41,3 +48,5 @@ consistency:
     extraction-model: claude-haiku-5-5
     judge-model: claude-haiku-5-5
     api-key: ${ANTHROPIC_API_KEY:}
+  web:
+    display-time-zone: Europe/London

@@ -1,0 +1,8 @@
+package com.manish.consistency.model;
+
+/**
+ * Kinds of event recorded in the audit log.
+ */
+public enum AuditEventType {
+	DOCUMENT_UPLOADED
+}

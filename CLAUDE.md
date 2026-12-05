@@ -36,7 +36,6 @@ com.manish.consistency
 Package names are singular. Do not create sub-packages under service.
 A "workspace" is one organisation's document repository (entity `Workspace`, table `workspace`), to avoid
 confusion with Spring Data repositories. Interfaces only at real boundaries (LLM, storage, extractors).
-Each package has a `package-info.java` with a one-line Javadoc describing its purpose.
 
 ## Conventions
 - REST under `/api/v1`, plural nouns, kebab-case paths. Errors as RFC 9457 `ProblemDetail`
@@ -70,6 +69,7 @@ Each package has a `package-info.java` with a one-line Javadoc describing its pu
 - Code under `src/main` must never read anything in `eval/`. It is evaluation data only.
 - No document-set-specific facts, names, values or keys in code or prompts. Logic must be generic.
 - Do not add dependencies beyond the stack above without asking.
+- Create and edit files with the Write and Edit tools, never with shell heredocs, cat, printf or echo redirection.
 - Never run `git commit` or `git push`. At the end of each step, suggest a commit message.
 - Work in small steps. At the end of each step, report: what changed, how to verify it, and the suggested commit message.
 

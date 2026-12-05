@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en-GB" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(~{::title}, ~{::main})}">
+<head>
+    <title>Audit log · Document Consistency Service</title>
+</head>
+<body>
+<main>
+    <h1>Audit log</h1>
+    <p class="hint">The most recent <span th:text="${limit}">200</span> events, newest first.</p>
+
+    <p class="empty" th:if="${#lists.isEmpty(events)}">No events yet.</p>
+
+    <table th:unless="${#lists.isEmpty(events)}">
+        <thead>
+        <tr>
+            <th>Time</th>
+            <th>Actor</th>
+            <th>Event</th>
+            <th>Document</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="event : ${events}">
+            <td><time th:datetime="${@display.utc(event.occurredAt)}" th:title="${@display.utc(event.occurredAt)}"
+                      th:text="${@display.time(event.occurredAt)}">5 Dec 2026, 13:09</time></td>
+            <td th:text="${event.actor}">Jane Doe</td>
+            <td th:text="${#strings.replace(event.eventType, '_', ' ')}">DOCUMENT UPLOADED</td>
+            <td th:text="${event.documentFilename}">report.pdf</td>
+        </tr>
+        </tbody>
+    </table>
+</main>
+</body>
+</html>

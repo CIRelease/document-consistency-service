@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Map;
 
 import jakarta.validation.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -26,6 +28,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
+	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
 	@ExceptionHandler(ResourceNotFoundException.class)
 	public ProblemDetail handleNotFound(ResourceNotFoundException ex) {
 		return problem(HttpStatus.NOT_FOUND, "Not found", ex.getMessage());
@@ -36,9 +40,30 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return problem(HttpStatus.CONFLICT, "Invalid state", ex.getMessage());
 	}
 
+	@ExceptionHandler(DuplicateDocumentException.class)
+	public ProblemDetail handleDuplicateDocument(DuplicateDocumentException ex) {
+		ProblemDetail problem = problem(HttpStatus.CONFLICT, "Duplicate document", ex.getMessage());
+		if (ex.getExistingDocumentId() != null) {
+			problem.setProperty("existingDocumentId", ex.getExistingDocumentId());
+		}
+		return problem;
+	}
+
+	@ExceptionHandler(InvalidRequestException.class)
+	public ProblemDetail handleInvalidRequest(InvalidRequestException ex) {
+		return problem(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage());
+	}
+
 	@ExceptionHandler(UnsupportedFileTypeException.class)
 	public ProblemDetail handleUnsupportedFileType(UnsupportedFileTypeException ex) {
 		return problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported file type", ex.getMessage());
+	}
+
+	@ExceptionHandler(StorageException.class)
+	public ProblemDetail handleStorage(StorageException ex) {
+		log.error("File storage failed: {}", ex.getMessage(), ex.getCause());
+		return problem(HttpStatus.INTERNAL_SERVER_ERROR, "Storage error",
+				"The file could not be stored. Please try again.");
 	}
 
 	@ExceptionHandler(ConstraintViolationException.class)
