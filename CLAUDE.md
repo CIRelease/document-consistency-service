@@ -11,28 +11,33 @@ never deleted.
 This is a focused first version. Prefer a small, working, well-tested slice over breadth.
 
 ## Stack
-- Java 21, Spring Boot 4.1.x, Gradle (Kotlin DSL)
+- Java 21, Spring Boot 4.1.3, Gradle (Kotlin DSL)
 - Spring Web (REST + Thymeleaf pages), Validation, Spring Data JPA, MySQL 8+, Flyway, Actuator
 - springdoc-openapi (Swagger UI), Apache PDFBox, Apache POI, Anthropic Java SDK
 - JUnit 5 + AssertJ + Mockito
 - Base package: `com.manish.consistency`
 
-## Architecture (package by feature)
+## Architecture (package by layer)
 ```
 com.manish.consistency
-├── repository    the document repository (tenant) and its profile
-├── document      upload, file storage, Document entity, status transitions
-├── ingestion     text extraction with locations: PDF page, DOCX paragraph/table cell, XLSX sheet!cell
-├── extraction    fact extraction (LLM for prose, code for spreadsheets), quote verification
-├── normalisation values: money, percentages, dates, durations, units
-├── detection     candidate lookup, rule-based comparison, LLM judge
-├── review        conflicts, resolutions, acceptance rules
-├── audit         append-only audit events
-├── llm           LlmClient interface, Anthropic implementation, file-based response cache
-├── common        error handling (ProblemDetail), shared types, config properties
-└── web           Thymeleaf page controllers (call services directly, never the REST API)
+├── config        OpenApiConfig, AppProperties (@ConfigurationProperties), async config
+├── controller    REST controllers under /api/v1
+│   └── web       Thymeleaf page controllers (call services directly, never the REST API)
+├── dto           request/response records (never expose entities)
+├── exception     GlobalExceptionHandler (ProblemDetail), custom exceptions
+├── model         JPA entities and enums
+├── repository    Spring Data JPA repositories
+└── service       business logic; top-level services (DocumentService, ReviewService, AuditService) here
+    ├── storage        DocumentStorage interface + local implementation
+    ├── ingestion      text extraction with locations: PDF page, DOCX paragraph/table cell, XLSX sheet!cell
+    ├── extraction     fact extraction (LLM for prose, code for spreadsheets), quote verification
+    ├── normalisation  money, percentages, dates, durations, units
+    ├── detection      candidate lookup, rule-based comparison, LLM judge
+    └── llm            LlmClient interface, Anthropic implementation, file-based response cache
 ```
-Each feature: controller -> service -> repository. Interfaces only at real boundaries (LLM, file storage, extractors).
+A "workspace" is one organisation's document repository (entity `Workspace`, table `workspace`), to avoid
+confusion with Spring Data repositories. Interfaces only at real boundaries (LLM, storage, extractors).
+Each package has a `package-info.java` with a one-line Javadoc describing its purpose.
 
 ## Conventions
 - REST under `/api/v1`, plural nouns, kebab-case paths. Errors as RFC 9457 `ProblemDetail`
