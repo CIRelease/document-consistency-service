@@ -56,6 +56,21 @@ consistency:
     extraction-model: claude-haiku-5-5
     judge-model: claude-haiku-5-5
     api-key: ${ANTHROPIC_API_KEY:}
+    # live: call the API on a cache miss. cache-only: answer only from the cache and fail on a miss (offline demos).
+    # disabled: make no LLM calls. When not set: live if an API key is set, otherwise disabled.
+    # mode: live
+    timeout: 60s
+    # Retries made by the SDK for 408, 409, 429, 5xx and connection errors.
+    max-retries: 3
+    # Output effort sent with every request (low, medium, high, xhigh, max). Part of the cache key.
+    effort: low
+    # Maximum characters of chunk text per LLM batch (about 4 characters per token).
+    batch-max-chars: 12000
+    # US dollars per million tokens, used only for cost estimates. These are the Claude Haiku 5.5 list prices for
+    # prompts up to 100K tokens (checked 5 Dec 2026). Each request must stay under 100K tokens to keep that rate.
+    pricing:
+      input-per-million: 0.10
+      output-per-million: 0.50
   web:
     display-time-zone: Europe/London
   extraction:

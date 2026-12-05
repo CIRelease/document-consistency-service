@@ -39,6 +39,7 @@ out/
 # local data and secrets
 data/
 samples/
+llm-cache/
 .env
 src/main/resources/application-local.y*ml
 *.log

@@ -15,3 +15,7 @@ consistency:
     api-key: sk-ant-your-key-here
     # extraction-model: claude-haiku-5-5
     # judge-model: claude-haiku-5-5
+    # mode: cache-only   # live | cache-only | disabled
+    # pricing:           # update if you change the models
+    #   input-per-million: 0.10
+    #   output-per-million: 0.50

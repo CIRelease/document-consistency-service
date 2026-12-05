@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.stream.Stream;
 
 import com.manish.consistency.config.AppProperties;
@@ -31,7 +32,8 @@ class LocalDocumentStorageTest {
 	void setUp() {
 		AppProperties properties = new AppProperties(
 				new AppProperties.Storage(directory.toString()),
-				new AppProperties.Llm("unused", "model", "model", null),
+				new AppProperties.Llm("unused", "model", "model", null, null, Duration.ofSeconds(1), 0, "low", 1000,
+						new AppProperties.Pricing(null, null)),
 				new AppProperties.Web("Europe/London"),
 				new AppProperties.Extraction(false, 1, 1));
 		storage = new LocalDocumentStorage(properties);

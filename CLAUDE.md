@@ -20,7 +20,8 @@ This is a focused first version. Prefer a small, working, well-tested slice over
 ## Architecture (package by layer)
 ```
 com.manish.consistency
-├── client        LlmClient interface, Anthropic implementation, file-based response cache
+├── client        LlmClient interface, Anthropic implementation, personal-data masking and file-based response
+│                 cache decorators
 ├── config        OpenApiConfig, AppProperties (@ConfigurationProperties), async config
 ├── controller    REST controllers under /api/v1
 │   └── web       Thymeleaf page controllers (call services directly, never the REST API)
@@ -84,5 +85,6 @@ confusion with Spring Data repositories. Interfaces only at real boundaries (LLM
 - Work in small steps. At the end of each step, report: what changed, how to verify it, and the suggested commit message.
 
 ## Out of scope (mention in README as next steps, do not build)
-Login and roles, React front end, async queue / Kafka, embeddings / similarity search, personal-data redaction,
+Login and roles, React front end, async queue / Kafka, embeddings / similarity search, name redaction
+(pattern-based masking of emails, UK phone numbers and NI numbers before LLM calls is in scope),
 relevance check of uploads, concurrent-upload re-check on accept.

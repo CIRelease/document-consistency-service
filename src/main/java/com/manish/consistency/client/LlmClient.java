@@ -1,0 +1,17 @@
+package com.manish.consistency.client;
+
+import com.manish.consistency.exception.LlmCallException;
+import com.manish.consistency.exception.LlmUnavailableException;
+
+/**
+ * Sends one prompt to a language model and returns its text reply. All LLM calls in the application go through this
+ * interface. The configured bean masks personal data, then answers from the file cache, then calls the API.
+ */
+public interface LlmClient {
+
+	/**
+	 * @throws LlmUnavailableException if LLM calls are disabled, or the mode is cache-only and the request is not cached
+	 * @throws LlmCallException        if the call fails, is refused, or the reply is truncated or empty
+	 */
+	LlmResponse complete(LlmRequest request);
+}

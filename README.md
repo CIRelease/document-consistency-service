@@ -101,6 +101,43 @@ A document's chunks can be seen on its page (click the filename) or through the 
 `./gradlew test --tests '*SamplesExtractionTest'` runs every extractor over a local `samples/` folder (git-ignored)
 and writes a report to `build/samples-report.txt`; it is skipped when the folder is absent.
 
+## LLM client
+
+All LLM calls go through one `LlmClient`, built as a chain: **personal-data masking → response cache → Claude API**.
+
+- **Masking.** Emails, UK phone numbers and UK National Insurance numbers are replaced with placeholders such as
+  `[EMAIL_1]` before the cache or the API sees them, and the real values are put back in the reply. Only the
+  number of masked values is logged.
+- **Cache.** Each reply is stored as one JSON file in `consistency.llm.cache-directory` (default `./llm-cache`,
+  git-ignored). The key is the SHA-256 of the model, prompt version, effort, max tokens, system prompt and user
+  prompt, so changing any of them never reuses an old answer. Files hold placeholders, never raw personal data, and
+  no prompts.
+- **API.** Official Anthropic Java SDK, no tools, with a timeout and the SDK's own retries for 408, 409, 429 and 5xx
+  errors. Temperature is not sent: the API version used by the SDK rejects sampling parameters, and
+  `claude-haiku-5-5` accepts only the default anyway. Each request sends an explicit `effort` (default `low`, since
+  thinking tokens are billed as output).
+
+`consistency.llm.mode` chooses what happens:
+
+| Mode         | Behaviour                                                           |
+|--------------|---------------------------------------------------------------------|
+| `live`       | Answer from the cache, call the API on a miss                       |
+| `cache-only` | Answer from the cache only; a miss is an error (offline demos)      |
+| `disabled`   | No LLM calls at all                                                 |
+| (not set)    | `live` when `ANTHROPIC_API_KEY` is set, otherwise `disabled`        |
+
+Before anything is sent, spreadsheet chunks are left out (code extracts their facts), and repeated boilerplate is
+removed from the text sent (the stored chunks are unchanged): a sentence with no digits that repeats within the same
+document is sent once, at its first occurrence, so a fact stated without digits is still extracted. Sentences with
+digits are always sent. The remaining chunks are sent in batches of up to
+`consistency.llm.batch-max-chars` characters, each tagged with its chunk id.
+
+`./gradlew test --tests '*LlmCostEstimateTest'` estimates tokens and cost for the local `samples/` folder, with and
+without boilerplate removal, using the prices in `consistency.llm.pricing`, and writes `build/llm-estimate.txt`.
+
+A live smoke test (one tiny call, a fraction of a cent) runs only when asked:
+`LLM_LIVE_TEST=true ANTHROPIC_API_KEY=... ./gradlew test --tests '*AnthropicLlmClientLiveTest'`.
+
 ## Known limitations
 
 - A document left in UPLOADED or PROCESSING by a crash or restart is not picked up again (no recovery job yet).
@@ -111,8 +148,11 @@ and writes a report to `build/samples-report.txt`; it is skipped when the folder
 - A page upload larger than 50 MB gets the JSON `413` ProblemDetail rather than a message on the page,
   because the size limit is enforced before the page controller runs.
 - The pages have no CSRF protection, because there is no login yet.
+- Personal-data masking is pattern-based: names, addresses and other identifiers are sent to the LLM unmasked.
+  Only UK phone formats are recognised, and NI numbers only in upper case.
 
 ## Next steps (out of scope for the first version)
 
-Login and roles, a React front end, an async queue (e.g. Kafka), embeddings / similarity search, personal-data
-redaction, relevance checks of uploads, and re-checking concurrent uploads on accept.
+Login and roles, a React front end, an async queue (e.g. Kafka), embeddings / similarity search, redaction of
+names (beyond the pattern-based masking of emails, phone numbers and NI numbers), relevance checks of uploads, and
+re-checking concurrent uploads on accept.
