@@ -1,0 +1,17 @@
+# Example of the git-ignored application-local.yaml.
+# Copy this file to src/main/resources/application-local.yaml, fill in your values and run with the "local" profile:
+#   ./gradlew bootRun --args='--spring.profiles.active=local'
+# Never commit application-local.yaml. Environment variables (DB_USERNAME, DB_PASSWORD, ANTHROPIC_API_KEY) work too.
+
+spring:
+  datasource:
+    username: root
+    password: change-me
+
+consistency:
+  storage:
+    directory: ./data/files
+  llm:
+    api-key: sk-ant-your-key-here
+    # extraction-model: claude-haiku-5-5
+    # judge-model: claude-haiku-5-5

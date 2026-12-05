@@ -1,0 +1,39 @@
+body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #1f2933;
+    background: #f7f8fa;
+}
+
+.site-header {
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    padding: 0.75rem 1.5rem;
+    background: #1f2933;
+    color: #fff;
+}
+
+.site-header .brand {
+    font-weight: 600;
+}
+
+.site-header nav a {
+    color: #cbd2d9;
+    text-decoration: none;
+    margin-right: 1.25rem;
+}
+
+.site-header nav a:hover {
+    color: #fff;
+}
+
+main {
+    max-width: 960px;
+    margin: 2rem auto;
+    padding: 0 1.5rem;
+}
+
+.empty {
+    color: #616e7c;
+}

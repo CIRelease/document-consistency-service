@@ -1,3 +1,43 @@
 spring:
   application:
     name: document-consistency-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/consistency
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    clean-disabled: true
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+  mvc:
+    problemdetails:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  paths-to-match: /api/**
+
+consistency:
+  storage:
+    directory: ./data/files
+  llm:
+    cache-directory: ./llm-cache
+    extraction-model: claude-haiku-5-5
+    judge-model: claude-haiku-5-5
+    api-key: ${ANTHROPIC_API_KEY:}

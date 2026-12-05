@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en-GB" xmlns:th="http://www.thymeleaf.org"
+      th:fragment="layout(title, content)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:replace="${title}">Document Consistency Service</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<header class="site-header">
+    <span class="brand">Document Consistency Service</span>
+    <nav>
+        <a th:href="@{/}">Documents</a>
+        <a th:href="@{/audit}">Audit log</a>
+    </nav>
+</header>
+<main th:replace="${content}">
+    <p>Page content goes here.</p>
+</main>
+</body>
+</html>

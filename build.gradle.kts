@@ -17,6 +17,12 @@ repositories {
 	mavenCentral()
 }
 
+// Versions not managed by Spring Boot
+val springdocVersion = "3.2.0"     // newest springdoc release built against Boot 4.1.x
+val pdfboxVersion = "3.0.8"
+val poiVersion = "6.0.0"
+val anthropicVersion = "3.17.0"
+
 dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-actuator")
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
@@ -25,6 +31,10 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-validation")
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
 	implementation("org.flywaydb:flyway-mysql")
+	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:$springdocVersion")
+	implementation("org.apache.pdfbox:pdfbox:$pdfboxVersion")
+	implementation("org.apache.poi:poi-ooxml:$poiVersion")
+	implementation("com.anthropic:anthropic-java:$anthropicVersion")
 	developmentOnly("org.springframework.boot:spring-boot-devtools")
 	runtimeOnly("com.mysql:mysql-connector-j")
 	testImplementation("org.springframework.boot:spring-boot-starter-actuator-test")

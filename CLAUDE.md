@@ -20,6 +20,7 @@ This is a focused first version. Prefer a small, working, well-tested slice over
 ## Architecture (package by layer)
 ```
 com.manish.consistency
+├── client        LlmClient interface, Anthropic implementation, file-based response cache
 ├── config        OpenApiConfig, AppProperties (@ConfigurationProperties), async config
 ├── controller    REST controllers under /api/v1
 │   └── web       Thymeleaf page controllers (call services directly, never the REST API)
@@ -27,14 +28,12 @@ com.manish.consistency
 ├── exception     GlobalExceptionHandler (ProblemDetail), custom exceptions
 ├── model         JPA entities and enums
 ├── repository    Spring Data JPA repositories
-└── service       business logic; top-level services (DocumentService, ReviewService, AuditService) here
-    ├── storage        DocumentStorage interface + local implementation
-    ├── ingestion      text extraction with locations: PDF page, DOCX paragraph/table cell, XLSX sheet!cell
-    ├── extraction     fact extraction (LLM for prose, code for spreadsheets), quote verification
-    ├── normalisation  money, percentages, dates, durations, units
-    ├── detection      candidate lookup, rule-based comparison, LLM judge
-    └── llm            LlmClient interface, Anthropic implementation, file-based response cache
+└── service       all business logic, flat (no sub-packages); classes named by role, e.g.
+                  DocumentService, DocumentStorage + LocalDocumentStorage, PdfTextExtractor,
+                  FactExtractionService, ValueNormaliser, ConflictDetectionService, LlmJudge,
+                  ReviewService, AuditService
 ```
+Package names are singular. Do not create sub-packages under service.
 A "workspace" is one organisation's document repository (entity `Workspace`, table `workspace`), to avoid
 confusion with Spring Data repositories. Interfaces only at real boundaries (LLM, storage, extractors).
 Each package has a `package-info.java` with a one-line Javadoc describing its purpose.

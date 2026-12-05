@@ -1,0 +1,37 @@
+package com.manish.consistency.config;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+
+/**
+ * Typed application settings bound from the {@code consistency.*} properties.
+ */
+@ConfigurationProperties("consistency")
+public record AppProperties(@DefaultValue Storage storage, @DefaultValue Llm llm) {
+
+	/**
+	 * Where uploaded original files are kept.
+	 */
+	public record Storage(@DefaultValue("./data/files") String directory) {
+	}
+
+	/**
+	 * LLM settings. The API key is optional so the application can start without it.
+	 */
+	public record Llm(
+			@DefaultValue("./llm-cache") String cacheDirectory,
+			@DefaultValue("claude-haiku-5-5") String extractionModel,
+			@DefaultValue("claude-haiku-5-5") String judgeModel,
+			String apiKey) {
+
+		public boolean hasApiKey() {
+			return apiKey != null && !apiKey.isBlank();
+		}
+
+		@Override
+		public String toString() {
+			return "Llm[cacheDirectory=" + cacheDirectory + ", extractionModel=" + extractionModel
+					+ ", judgeModel=" + judgeModel + ", apiKey=" + (hasApiKey() ? "****" : "<not set>") + "]";
+		}
+	}
+}

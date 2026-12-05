@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/consistency_test
+  flyway:
+    # Tests only: the schema is cleaned and re-migrated at the start of each run (see CleanMigrateFlywayConfig).
+    clean-disabled: false
+
+consistency:
+  storage:
+    directory: ./build/test-data/files
+  llm:
+    cache-directory: ./build/test-data/llm-cache
+    api-key: ""
