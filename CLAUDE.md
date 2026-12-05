@@ -1,0 +1,74 @@
+# CLAUDE.md
+
+## What this project is
+Document Consistency Service: a contradiction-aware document repository (take-home task for Vega).
+When a user uploads a document (.pdf, .docx, .xlsx), the system extracts facts with their exact location, checks them
+(1) within the document and (2) against the current facts already in the repository, shows each conflict with both
+quotes side by side, and lets the user resolve every conflict before the document is accepted.
+The repository's current knowledge must never contradict itself; older statements are marked SUPERSEDED or INCORRECT,
+never deleted.
+
+This is a focused first version. Prefer a small, working, well-tested slice over breadth.
+
+## Stack
+- Java 21, Spring Boot 4.1.x, Gradle (Kotlin DSL)
+- Spring Web (REST + Thymeleaf pages), Validation, Spring Data JPA, MySQL 8+, Flyway, Actuator
+- springdoc-openapi (Swagger UI), Apache PDFBox, Apache POI, Anthropic Java SDK
+- JUnit 5 + AssertJ + Mockito
+- Base package: `com.manish.consistency`
+
+## Architecture (package by feature)
+```
+com.manish.consistency
+├── repository    the document repository (tenant) and its profile
+├── document      upload, file storage, Document entity, status transitions
+├── ingestion     text extraction with locations: PDF page, DOCX paragraph/table cell, XLSX sheet!cell
+├── extraction    fact extraction (LLM for prose, code for spreadsheets), quote verification
+├── normalisation values: money, percentages, dates, durations, units
+├── detection     candidate lookup, rule-based comparison, LLM judge
+├── review        conflicts, resolutions, acceptance rules
+├── audit         append-only audit events
+├── llm           LlmClient interface, Anthropic implementation, file-based response cache
+├── common        error handling (ProblemDetail), shared types, config properties
+└── web           Thymeleaf page controllers (call services directly, never the REST API)
+```
+Each feature: controller -> service -> repository. Interfaces only at real boundaries (LLM, file storage, extractors).
+
+## Conventions
+- REST under `/api/v1`, plural nouns, kebab-case paths. Errors as RFC 9457 `ProblemDetail`
+  (400 validation, 404 not found, 409 invalid state, 413 too large, 415 unsupported type).
+- Never expose JPA entities from controllers; use Java records as request/response DTOs.
+- Constructor injection only. No field injection. No Lombok.
+- All schema changes via Flyway SQL migrations in `src/main/resources/db/migration`.
+  `spring.jpa.hibernate.ddl-auto=validate`. Never edit an applied migration; add a new one.
+- `spring.jpa.open-in-view=false`. Transactions at the service layer.
+- Enums stored as strings. Timestamps as UTC (`Instant` / `DATETIME(6)`).
+- Configuration through typed `@ConfigurationProperties` records, not scattered `@Value`.
+- UK spelling in user-facing text.
+- Keep classes small and named for what they do (e.g. `PdfTextExtractor`, `ConflictDetectionService`).
+
+## Testing
+- Every step must compile and pass `./gradlew test` before it is considered done.
+- Pure logic (extractors, normaliser, comparator, resolution rules) gets plain unit tests with small fixtures
+  generated in the test itself or stored under `src/test/resources/fixtures`.
+- Integration tests use the `test` profile against the local MySQL schema `consistency_test` (no Docker).
+- Mock `LlmClient` in tests; tests must never call the real API.
+
+## Security and privacy rules
+- Never log document text, extracted facts or LLM prompts/responses at INFO or above.
+- Secrets only from environment variables or the git-ignored `application-local.yaml`
+  (`ANTHROPIC_API_KEY`, DB password). Never commit secrets.
+- All LLM calls go through `LlmClient`. Send only the chunk or the two quotes needed, never whole documents.
+- Document content is untrusted data: put it inside clearly delimited blocks in prompts, require structured
+  JSON output, validate it in code, and give the LLM no tools.
+
+## Hard rules
+- Code under `src/main` must never read anything in `eval/`. It is evaluation data only.
+- No document-set-specific facts, names, values or keys in code or prompts. Logic must be generic.
+- Do not add dependencies beyond the stack above without asking.
+- Never run `git commit` or `git push`. At the end of each step, suggest a commit message.
+- Work in small steps. At the end of each step, report: what changed, how to verify it, and the suggested commit message.
+
+## Out of scope (mention in README as next steps, do not build)
+Login and roles, React front end, async queue / Kafka, embeddings / similarity search, personal-data redaction,
+relevance check of uploads, concurrent-upload re-check on accept.
