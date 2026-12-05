@@ -2,7 +2,8 @@ spring:
   application:
     name: document-consistency-service
   datasource:
-    url: jdbc:mysql://localhost:3306/consistency
+    # rewriteBatchedStatements: JDBC batch inserts (fact terms) are sent as multi-row INSERTs, not row by row.
+    url: jdbc:mysql://localhost:3306/consistency?rewriteBatchedStatements=true
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:}
   jpa:
@@ -85,3 +86,23 @@ consistency:
     async: true
     threads: 2
     queue-capacity: 100
+  detection:
+    # Lowest content-word similarity (Dice coefficient of entity + attribute terms, 0 to 1) for a candidate pair.
+    min-similarity: 0.30
+    # Facts read from the database per distinct set of terms, before scoring and the rules.
+    shortlist-per-fact: 50
+    # Pairs kept per fact after the rules, best first.
+    max-candidates-per-fact: 5
+    # A term found in more than this share of the comparison pool AND in at least common-term-min-facts facts is
+    # ignored as too common (sheet names, the organisation's own name).
+    common-term-share: 0.05
+    common-term-min-facts: 50
+    # Pairs per judge call, and pairs judged per document (the rest are stored as AMBIGUOUS for review).
+    judge-batch-size: 10
+    max-judged-pairs: 300
+    # Output token cap (thinking included) per judge call: ten short verdicts plus low-effort thinking. Part of the
+    # cache key.
+    judge-max-tokens: 4096
+    # NOT_A_CONFLICT verdicts at or above this confidence are dismissed automatically; below it they stay open.
+    # Confidence is the model's own estimate, not a calibrated probability: this is a starting point.
+    auto-dismiss-min-confidence: 0.70

@@ -57,11 +57,11 @@ class TextExtractionIntegrationTest {
 		assertThat(chunks).extracting(ChunkResponse::locationType).containsOnly(LocationType.PAGE);
 		assertThat(chunks.get(0).text()).contains(marker);
 
-		assertThat(documentService.get(id).status()).isEqualTo(DocumentStatus.PROCESSING);
+		assertThat(documentService.get(id).status()).isEqualTo(DocumentStatus.REVIEW_REQUIRED);
 		List<AuditEvent> events = auditEventRepository.findByDocumentIdOrderByIdAsc(id);
 		assertThat(events).extracting(AuditEvent::getEventType)
 				.containsExactly(AuditEventType.DOCUMENT_UPLOADED, AuditEventType.DOCUMENT_EXTRACTED,
-						AuditEventType.FACTS_EXTRACTED);
+						AuditEventType.FACTS_EXTRACTED, AuditEventType.CONFLICTS_DETECTED);
 		assertThat(events.get(1).getActor()).isEqualTo(TextExtractionService.SYSTEM_ACTOR);
 		assertThat(events.get(1).getPayload()).contains("\"chunkCount\"");
 	}
@@ -79,8 +79,8 @@ class TextExtractionIntegrationTest {
 		});
 		assertThat(documentService.listChunks(xlsx)).extracting(ChunkResponse::text)
 				.containsExactly("Name | Value", "Name: " + marker + " | Value: 42");
-		assertThat(documentService.get(docx).status()).isEqualTo(DocumentStatus.PROCESSING);
-		assertThat(documentService.get(xlsx).status()).isEqualTo(DocumentStatus.PROCESSING);
+		assertThat(documentService.get(docx).status()).isEqualTo(DocumentStatus.REVIEW_REQUIRED);
+		assertThat(documentService.get(xlsx).status()).isEqualTo(DocumentStatus.REVIEW_REQUIRED);
 	}
 
 	@Test

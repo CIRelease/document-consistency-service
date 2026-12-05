@@ -87,10 +87,11 @@ class FactExtractionIntegrationTest {
 			assertThat(fact.source()).isEqualTo(FactSource.LLM);
 			assertThat(fact.status()).isEqualTo(FactStatus.PENDING);
 		});
-		assertThat(documentService.get(id).status()).isEqualTo(DocumentStatus.PROCESSING);
+		// Conflict detection follows in the same flow; with one fact there is nothing to compare.
+		assertThat(documentService.get(id).status()).isEqualTo(DocumentStatus.REVIEW_REQUIRED);
 		List<AuditEvent> events = auditEventRepository.findByDocumentIdOrderByIdAsc(id);
 		assertThat(events).extracting(AuditEvent::getEventType).containsExactly(AuditEventType.DOCUMENT_UPLOADED,
-				AuditEventType.DOCUMENT_EXTRACTED, AuditEventType.FACTS_EXTRACTED);
+				AuditEventType.DOCUMENT_EXTRACTED, AuditEventType.FACTS_EXTRACTED, AuditEventType.CONFLICTS_DETECTED);
 		assertThat(events.get(2).getActor()).isEqualTo(TextExtractionService.SYSTEM_ACTOR);
 		assertThat(events.get(2).getPayload()).contains("\"factCount\"").doesNotContain("12.1");
 		assertThat(llm.requests()).singleElement().satisfies(request -> {
@@ -133,7 +134,7 @@ class FactExtractionIntegrationTest {
 			assertThat(fact.entity()).isEqualTo("Data");
 		});
 		assertThat(llm.requests()).isEmpty();
-		assertThat(documentService.get(id).status()).isEqualTo(DocumentStatus.PROCESSING);
+		assertThat(documentService.get(id).status()).isEqualTo(DocumentStatus.REVIEW_REQUIRED);
 	}
 
 	@Test

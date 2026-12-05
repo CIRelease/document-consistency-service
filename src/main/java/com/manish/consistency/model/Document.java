@@ -102,6 +102,12 @@ public class Document {
 		this.status = DocumentStatus.PROCESSING;
 	}
 
+	/** PROCESSING → REVIEW_REQUIRED, once conflict detection has finished (even with no conflicts). */
+	public void markReviewRequired() {
+		requireStatus(DocumentStatus.PROCESSING);
+		this.status = DocumentStatus.REVIEW_REQUIRED;
+	}
+
 	/** UPLOADED or PROCESSING → FAILED, with a short reason shown to analysts. */
 	public void markFailed(String reason) {
 		requireStatus(DocumentStatus.UPLOADED, DocumentStatus.PROCESSING);

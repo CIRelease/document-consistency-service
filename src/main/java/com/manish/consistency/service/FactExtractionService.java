@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import com.manish.consistency.client.LlmClient;
 import com.manish.consistency.config.AppProperties;
@@ -24,6 +25,7 @@ import com.manish.consistency.model.FileFormat;
 import com.manish.consistency.repository.DocumentChunkRepository;
 import com.manish.consistency.repository.DocumentRepository;
 import com.manish.consistency.repository.FactRepository;
+import com.manish.consistency.repository.FactTermRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -33,8 +35,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Turns a document's stored chunks into checked, normalised facts in status PENDING. The document stays
- * PROCESSING, because conflict detection comes next.
+ * Turns a document's stored chunks into checked, normalised facts in status PENDING, with their content words
+ * ({@link FactTerms}) for candidate lookup. The document stays PROCESSING, because conflict detection comes next.
  * <ul>
  * <li>Prose facts are found by the LLM and checked in code ({@link LlmFactExtractor}).</li>
  * <li>Spreadsheet facts are read from the cells in code ({@link SpreadsheetFactExtractor}).</li>
@@ -54,6 +56,7 @@ public class FactExtractionService {
 	private final DocumentRepository documentRepository;
 	private final DocumentChunkRepository chunkRepository;
 	private final FactRepository factRepository;
+	private final FactTermRepository factTermRepository;
 	private final DocumentStorage documentStorage;
 	private final SpreadsheetReader spreadsheetReader;
 	private final AuditService auditService;
@@ -64,13 +67,14 @@ public class FactExtractionService {
 	private final Clock clock;
 
 	FactExtractionService(DocumentRepository documentRepository, DocumentChunkRepository chunkRepository,
-			FactRepository factRepository, DocumentStorage documentStorage, SpreadsheetReader spreadsheetReader,
-			LlmClient llmClient, FactExtractionPrompt prompt, AuditService auditService,
-			DocumentFailureRecorder failureRecorder, AppProperties properties, JsonMapper jsonMapper,
-			PlatformTransactionManager transactionManager, Clock clock) {
+			FactRepository factRepository, FactTermRepository factTermRepository, DocumentStorage documentStorage,
+			SpreadsheetReader spreadsheetReader, LlmClient llmClient, FactExtractionPrompt prompt,
+			AuditService auditService, DocumentFailureRecorder failureRecorder, AppProperties properties,
+			JsonMapper jsonMapper, PlatformTransactionManager transactionManager, Clock clock) {
 		this.documentRepository = documentRepository;
 		this.chunkRepository = chunkRepository;
 		this.factRepository = factRepository;
+		this.factTermRepository = factTermRepository;
 		this.documentStorage = documentStorage;
 		this.spreadsheetReader = spreadsheetReader;
 		this.auditService = auditService;
@@ -171,6 +175,11 @@ public class FactExtractionService {
 			facts.add(toEntity(document, found.fact(), FactExtractionPrompt.VERSION, found.model(), now));
 		}
 		factRepository.saveAll(facts);
+		// The terms are written with plain JDBC on the same connection, so the fact rows must be flushed first.
+		factRepository.flush();
+		Map<Long, Set<String>> terms = new LinkedHashMap<>();
+		facts.forEach(fact -> terms.put(fact.getId(), FactTerms.of(fact.getEntity(), fact.getAttribute())));
+		factTermRepository.insert(document.getWorkspace().getId(), terms);
 		Map<String, Object> payload = new LinkedHashMap<>();
 		payload.put("factCount", facts.size());
 		payload.put("llmFacts", llmResult.facts().size());

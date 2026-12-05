@@ -44,16 +44,21 @@ public final class ValueNormaliser {
 			Pattern.CASE_INSENSITIVE);
 
 	/**
-	 * Bounds in front of a value ("up to £50", "within 30 days", "at least 3%", "≤ £500,000", "> 10%"). Ignored when
-	 * parsing, but kept in
-	 * value_text, so a bound is never silently compared as an exact value. Hedges such as "about" are not bounds:
-	 * such values stay as text.
+	 * Bounds in front of a value ("up to £50", "within 30 days", "at least 3%", "above £1m", "≤ £500,000", "> 10%").
+	 * Ignored when parsing, but kept in value_text and read back by {@link #bound}, so a bound is never silently
+	 * compared as an exact value. Hedges such as "about" are not bounds: such values stay as text.
 	 */
 	private static final Pattern LEADING_QUALIFIER = Pattern.compile("^(?:(?:up to(?: a maximum of)?|within|"
 			+ "at least|at most|no more than|not more than|no less than|not less than|more than|less than|over|under|"
+			+ "above|below|exceeding|"
 			+ "a maximum of|a minimum of|maximum of|minimum of|maximum|minimum|max\\.?|min\\.?)\\s+"
 			+ "|[<>≤≥⩽⩾]=?\\s*)",
 			Pattern.CASE_INSENSITIVE);
+
+	/** The direction of a bound in front of a value; {@link #EXACT} when there is none. */
+	public enum Bound {
+		EXACT, AT_MOST, LESS_THAN, AT_LEAST, MORE_THAN
+	}
 
 	private static final BigDecimal PENCE_PER_POUND = BigDecimal.valueOf(100);
 
@@ -131,6 +136,30 @@ public final class ValueNormaliser {
 			case TEXT -> Optional.empty();
 		};
 		return parsed.orElseGet(() -> FactValue.text(text));
+	}
+
+	/**
+	 * The bound written in front of a value: "up to £1m" is AT_MOST, "above £1m" is MORE_THAN, "£1m" is EXACT. Two
+	 * values with the same number but different bounds do not agree.
+	 */
+	public static Bound bound(String valueText) {
+		String compact = valueText == null ? "" : valueText.strip().replaceAll("\\s+", " ");
+		Matcher m = LEADING_QUALIFIER.matcher(compact);
+		if (!m.lookingAt()) {
+			return Bound.EXACT;
+		}
+		String word = m.group().strip().toLowerCase(Locale.ROOT);
+		if (word.endsWith(".")) {
+			word = word.substring(0, word.length() - 1);
+		}
+		return switch (word) {
+			case "less than", "under", "below", "<" -> Bound.LESS_THAN;
+			case "at least", "no less than", "not less than", "a minimum of", "minimum of", "minimum", "min", "≥", "⩾",
+					">=" -> Bound.AT_LEAST;
+			case "more than", "over", "above", "exceeding", ">" -> Bound.MORE_THAN;
+			// up to, up to a maximum of, within, at most, no more than, maximum, max, ≤, <=, …
+			default -> Bound.AT_MOST;
+		};
 	}
 
 	/**

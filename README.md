@@ -5,9 +5,10 @@ facts with their exact location, checks them within the document and against the
 asks the user to resolve every conflict before the document is accepted. Older statements are marked SUPERSEDED or
 INCORRECT, never deleted.
 
-> Status: documents can be uploaded; in the background their text is extracted into located chunks and then into
-> checked, normalised facts (status PENDING; the document stays PROCESSING). Conflict detection and review are
-> added in later steps.
+> Status: documents can be uploaded; in the background their text is extracted into located chunks, then into
+> checked, normalised facts (status PENDING), and then checked for conflicts within the document and against the
+> repository's current facts. The document then waits in REVIEW_REQUIRED with its conflicts shown side by side.
+> Resolving conflicts and accepting or rejecting documents is added in the next step.
 
 ## Prerequisites
 
@@ -72,6 +73,7 @@ All errors are RFC 9457 ProblemDetail (`application/problem+json`). Full details
 | `GET  /api/v1/documents/{documentId}`                    | One document                                       |
 | `GET  /api/v1/documents/{documentId}/chunks`             | Extracted text chunks with locations, in order     |
 | `GET  /api/v1/documents/{documentId}/facts`              | Extracted facts with location, quote and value     |
+| `GET  /api/v1/documents/{documentId}/conflicts`          | Conflicts, both facts side by side, open first     |
 | `GET  /api/v1/workspaces/{workspaceId}/audit-events`     | Audit log, newest first (at most 200)              |
 
 ```bash
@@ -212,9 +214,116 @@ FACT_EXTRACTION_FAILED, with counts only. Facts are listed on the document page 
 
 The request timeout is 120s, because a full reply can take close to a minute to generate.
 
-Conflict detection will look up candidate facts by **workspace, attribute key and status** (index
-`ix_fact_candidate`). Category is not part of the lookup: it is the least reliable field, so it is used only for
-display and as a soft signal.
+## Conflict detection
+
+After fact extraction, the same background flow looks for facts that may disagree. **Code finds and filters the
+candidates, the LLM judges the pairs code cannot settle, and the analyst makes every final decision.** Each new
+fact is compared with:
+
+- the workspace's CURRENT facts from other documents (CROSS_DOCUMENT), and
+- the other facts of the same document (WITHIN_DOCUMENT).
+
+The document then moves from PROCESSING to REVIEW_REQUIRED, even with no conflicts, because the analyst still
+accepts it.
+
+### Candidates (code)
+
+Related facts often have different attribute keys. For example, "Business travel meal allowance | daily maximum"
+and "Meal allowance (more than 5 hours away) | rate" contradict each other with nothing in common but
+"meal allowance". So candidates are found by **shared content words**, not by equal keys.
+
+- **Terms.** When facts are stored, the content words of each fact's entity and attribute are written to
+  `fact_term`:
+  - text folded like the attribute key;
+  - generic English function words, numbers and single letters dropped;
+  - simple plurals folded (hours → hour, policies → policy).
+
+  Category is not used: it is the least reliable field, so it is for display only.
+- **Score.** The Dice coefficient of the two term sets (twice the shared terms over the total). Pairs need
+  **≥ 0.30**. The meal allowance pair above scores 4/11 = 0.36.
+- **Common terms are ignored.** A term found in more than 5% of the comparison pool **and** in at least 50 facts is
+  not evidence that two facts are about the same thing (sheet names, the organisation's own name). Without this,
+  "Debtors | Acme Ltd" and "Debtors | Beta Ltd" would look alike. The floor of 50 keeps small workspaces from losing
+  ordinary words.
+- **Bounded lookup.** Candidates come from SQL, never from loading every fact.
+  - For each distinct set of terms (a spreadsheet row across twelve months has one), a single query returns the
+    50 pool facts that share the most terms with it.
+  - `fact_term` has primary key `(fact_id, term)`, which also loads a fact's terms. It also has
+    `ix_fact_term_lookup (workspace_id, term, fact_id)`, so the lookup and its `GROUP BY fact_id` are read from the
+    index alone.
+  - With common terms removed, every term's posting list is short.
+- **Top 5 per fact**, kept after the rules below, so pairs the rules would skip anyway can't fill the slots.
+
+### Rules (code, before any LLM call)
+
+A pair is skipped, with the reason counted in the audit log, when:
+
+| Rule          | Example                                                                                   |
+|---------------|-------------------------------------------------------------------------------------------|
+| Same sheet    | Two cells of one spreadsheet sheet: the extractor never gives two cells the same attribute and qualifier |
+| Value type    | MONEY against TEXT                                                                        |
+| Qualifier     | Both have one and they differ: FY2025 against FY2026, "first 10,000 miles" against "thereafter" |
+| Currency      | £100 against €117                                                                         |
+| Rate basis    | £35 per day against £120 per night, or £35 against £35 per day                            |
+| Same value    | £12.1m against £12.10m: they agree                                                        |
+
+"Same value" also requires the **same bound**. "Up to £1m" and "above £1m" have the same number but opposite
+meanings, so they go to the judge. Bounds ("up to", "within", "at least", "above", "below", "exceeding", ≤, >, …)
+are read from the value as written. Everything else goes to the judge.
+
+### Judge (LLM)
+
+- **Batches.** Pairs are sent in batches of 10 with a generic prompt (`src/main/resources/prompts/conflict-judge-system.txt`,
+  version `conflict-judge-v1`), through the same masking → cache → API chain, as structured output.
+- **What it sees.** For each pair, both facts:
+  - document filename, location, entity, attribute and qualifier;
+  - value as written, type and normalised value (bounds shown as ≤ / ≥);
+  - quote.
+
+  Pairs are numbered within the batch; database ids are never sent. Fact text is marked as untrusted data, and the
+  model has no tools.
+- **What it returns.** For each pair: a category (CONTRADICTION, LEGITIMATE_UPDATE, NOT_A_CONFLICT or AMBIGUOUS),
+  a confidence and a one-sentence rationale. It is told never to calculate differences or write numbers that are
+  not in the facts.
+- **Checks in code.** A verdict is kept only if:
+  - its pair id belongs to the batch and is not repeated;
+  - its category is known;
+  - its confidence is between 0 and 1;
+  - every number in its rationale is a whole number found in the two facts, so a rationale cannot introduce a new
+    fact or a calculation.
+- **Failures never fail the document.**
+  - An unreadable reply is evicted from the cache and asked for once more.
+  - A missing or invalid verdict, a reply that stays unreadable, a failed call or an unavailable LLM leaves those
+    pairs **AMBIGUOUS** for a person.
+  - After a failed call no more calls are made for that document.
+  - At most 300 pairs per document are judged (highest similarity first); any beyond that are stored as AMBIGUOUS too.
+
+### Stored conflicts
+
+Every pair that reaches the judge is stored in `conflict`. Each row holds:
+- both facts and the scope;
+- the proposed category, confidence and rationale;
+- the similarity, how the category was reached, the prompt version and the model;
+- a status, and columns for the analyst's decision.
+
+A unique key on the pair (in either order) prevents duplicates.
+
+- **NOT_A_CONFLICT with confidence ≥ 0.70** is AUTO_DISMISSED: visible (collapsed on the page), re-openable, and not
+  blocking acceptance. Everything else is OPEN.
+- **Confidence is the model's own estimate, not a calibrated probability.** The 0.70 threshold
+  (`consistency.detection.auto-dismiss-min-confidence`) is a configurable starting point, not a measured error rate.
+
+The audit log records CONFLICTS_DETECTED with counts only:
+- candidates;
+- skipped by rule, by reason;
+- judged, judge failures and not judged;
+- open, dismissed, cross-document and within-document;
+- tokens and cache hits.
+
+An unexpected error (for example a database failure) records CONFLICT_DETECTION_FAILED. The document goes to FAILED,
+and its pending facts become DISCARDED.
+
+All settings are under `consistency.detection` in `application.yaml`.
 
 ## Known limitations
 
@@ -245,6 +354,19 @@ display and as a soft signal.
   joined to the certifying body rather than the standard).
 - Structured output depends on model support. If the API rejects the schema, set
   `consistency.llm.structured-output=false`; replies are always checked in code anyway.
+- **Documents under review at the same time are not compared with each other.** Only CURRENT facts are in the
+  pool, so two documents in REVIEW_REQUIRED together can both be accepted without being checked against each other.
+  Re-checking on accept is a next step. Until then, **seed the workspace one document at a time**, accepting each
+  before uploading the next.
+- **Cells within the same sheet are not compared with each other.** There are no arithmetic checks (a total that
+  does not add up) and no consistency checks between rows of one sheet. Different sheets of a workbook are compared.
+- **Some pairs are not compared at all:** different value types (a range such as "£30 to £35", stored as TEXT, is
+  never compared with £30), different currencies (no exchange rates) and different rate bases (per day against per
+  night, or a rate against a total).
+- Candidate lookup relies on shared words. Two facts that describe the same thing in entirely different words
+  ("headcount" and "number of employees") are not compared.
+- Documents processed before conflict detection existed have no fact terms, and documents left in PROCESSING are
+  not picked up again. Recreate the development schema after upgrading.
 
 ## Next steps (out of scope for the first version)
 

@@ -10,7 +10,38 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  */
 @ConfigurationProperties("consistency")
 public record AppProperties(@DefaultValue Storage storage, @DefaultValue Llm llm, @DefaultValue Web web,
-		@DefaultValue Extraction extraction) {
+		@DefaultValue Extraction extraction, @DefaultValue Detection detection) {
+
+	/**
+	 * Conflict detection: candidate lookup, rules and the LLM judge.
+	 *
+	 * @param minSimilarity            lowest content-word similarity (Dice, 0 to 1) for a candidate pair
+	 * @param shortlistPerFact         facts read from the database per distinct set of terms
+	 * @param maxCandidatesPerFact     pairs kept per fact after the rules, best first
+	 * @param commonTermShare          a term in more than this share of the pool's facts ...
+	 * @param commonTermMinFacts       ... and in at least this many facts is ignored as too common
+	 * @param judgeBatchSize           pairs per judge call
+	 * @param maxJudgedPairs           pairs sent to the judge per document; the rest are stored as AMBIGUOUS
+	 * @param judgeMaxTokens           output token cap (thinking included) per judge call; part of the cache key
+	 * @param autoDismissMinConfidence NOT_A_CONFLICT verdicts at or above this confidence are dismissed
+	 *                                 automatically; below it they stay open
+	 */
+	public record Detection(
+			@DefaultValue("0.30") double minSimilarity,
+			@DefaultValue("50") int shortlistPerFact,
+			@DefaultValue("5") int maxCandidatesPerFact,
+			@DefaultValue("0.05") double commonTermShare,
+			@DefaultValue("50") int commonTermMinFacts,
+			@DefaultValue("10") int judgeBatchSize,
+			@DefaultValue("300") int maxJudgedPairs,
+			@DefaultValue("4096") int judgeMaxTokens,
+			@DefaultValue("0.70") double autoDismissMinConfidence) {
+
+		/** The default settings (for tests that build properties by hand). */
+		public static Detection defaults() {
+			return new Detection(0.30, 50, 5, 0.05, 50, 10, 300, 4096, 0.70);
+		}
+	}
 
 	/**
 	 * Background text extraction. With {@code async=false} extraction runs on the calling thread (used in tests).

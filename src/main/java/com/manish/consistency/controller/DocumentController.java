@@ -4,9 +4,11 @@ import java.net.URI;
 import java.util.List;
 
 import com.manish.consistency.dto.ChunkResponse;
+import com.manish.consistency.dto.ConflictResponse;
 import com.manish.consistency.dto.DocumentResponse;
 import com.manish.consistency.dto.FactResponse;
 import com.manish.consistency.model.DocumentStatus;
+import com.manish.consistency.service.ConflictService;
 import com.manish.consistency.service.DocumentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -40,9 +42,11 @@ public class DocumentController {
 	public static final String ANALYST_HEADER = "X-Analyst-Name";
 
 	private final DocumentService documentService;
+	private final ConflictService conflictService;
 
-	public DocumentController(DocumentService documentService) {
+	public DocumentController(DocumentService documentService, ConflictService conflictService) {
 		this.documentService = documentService;
+		this.conflictService = conflictService;
 	}
 
 	@PostMapping(path = "/workspaces/{workspaceId}/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -123,5 +127,20 @@ public class DocumentController {
 					schema = @Schema(implementation = ProblemDetail.class)))
 	public List<FactResponse> facts(@PathVariable long documentId) {
 		return documentService.listFacts(documentId);
+	}
+
+	@GetMapping("/documents/{documentId}/conflicts")
+	@Operation(summary = "List a document's conflicts",
+			description = "Pairs of facts that may disagree: a fact of this document against a current fact of "
+					+ "another document (CROSS_DOCUMENT) or against another fact of this document (WITHIN_DOCUMENT). "
+					+ "Each has both facts with their quotes and locations, the judge's proposed category, its "
+					+ "confidence (the model's own estimate, not a calibrated probability) and a one-sentence "
+					+ "rationale. Open conflicts come first. Empty until conflict detection has finished.")
+	@ApiResponse(responseCode = "200", description = "The conflicts")
+	@ApiResponse(responseCode = "404", description = "Document not found",
+			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public List<ConflictResponse> conflicts(@PathVariable long documentId) {
+		return conflictService.listForDocument(documentId);
 	}
 }

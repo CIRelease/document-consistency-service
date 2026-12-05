@@ -35,7 +35,7 @@ class LocalDocumentStorageTest {
 				new AppProperties.Llm("unused", "model", "model", null, null, Duration.ofSeconds(1), 0, "low", 1000,
 						8192, true, new AppProperties.Pricing(null, null)),
 				new AppProperties.Web("Europe/London"),
-				new AppProperties.Extraction(false, 1, 1));
+				new AppProperties.Extraction(false, 1, 1), AppProperties.Detection.defaults());
 		storage = new LocalDocumentStorage(properties);
 	}
 

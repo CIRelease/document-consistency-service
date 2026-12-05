@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en-GB" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* One conflict: proposal, rationale, and both facts side by side. No resolution controls yet. */-->
+<article class="conflict" th:fragment="card(conflict, documentId)"
+         th:classappend="${'conflict-' + #strings.toLowerCase(conflict.proposedCategory)}">
+    <header class="conflict-header">
+        <span class="badge" th:classappend="${'badge-' + #strings.toLowerCase(conflict.proposedCategory)}"
+              th:text="${#strings.capitalize(#strings.toLowerCase(#strings.replace(conflict.proposedCategory, '_', ' ')))}">Contradiction</span>
+        <span class="hint" th:if="${conflict.confidence != null}"
+              th:text="${#numbers.formatPercent(conflict.confidence, 1, 0)} + ' confidence'">85% confidence</span>
+        <span class="hint" th:unless="${conflict.confidence != null}">not judged</span>
+        <span class="hint" th:text="${conflict.scope.name() == 'WITHIN_DOCUMENT'} ? 'Within this document' : 'Against current repository'">Against current repository</span>
+        <span class="badge badge-dismissed" th:if="${conflict.status.name() == 'AUTO_DISMISSED'}">Dismissed automatically</span>
+    </header>
+    <p class="rationale" th:text="${conflict.rationale}">Both state the annual leave entitlement, as 25 and 28 days.</p>
+    <div class="conflict-sides">
+        <section class="conflict-side" th:each="side, stat : ${ {conflict.fact, conflict.otherFact} }">
+            <h3>
+                <span th:if="${side.documentId == documentId}"
+                      th:text="${stat.first or conflict.scope.name() == 'CROSS_DOCUMENT'} ? 'This document' : 'This document (other statement)'">This document</span>
+                <span th:unless="${side.documentId == documentId}">Current fact in
+                    <a th:href="@{/documents/{id}(id=${side.documentId})}" th:text="${side.documentFilename}">policy.pdf</a></span>
+            </h3>
+            <p class="value" th:with="normalised=${@display.normalisedValue(side.fact)}">
+                <strong th:text="${side.fact.valueText}">£35 per day</strong>
+                <span class="hint" th:if="${!#strings.isEmpty(normalised) and normalised != side.fact.valueText}"
+                      th:text="${normalised}">35 GBP/day</span>
+            </p>
+            <p class="about">
+                <span th:text="${side.fact.entity}">Meal allowance</span> ·
+                <span th:text="${side.fact.attribute}">daily maximum</span>
+                <span th:if="${side.fact.qualifier}" th:text="'· ' + ${side.fact.qualifier}">· FY2026</span>
+            </p>
+            <blockquote class="quote" th:text="${side.fact.quote}">The daily maximum is £35.</blockquote>
+            <p class="location hint" th:text="${side.fact.locationLabel}">Expenses › Meals · ¶12</p>
+        </section>
+    </div>
+</article>
+</body>
+</html>

@@ -94,21 +94,24 @@ class DocumentApiIntegrationTest {
 		mvc.post().uri("/api/v1/workspaces/{id}/documents", workspaceId).multipart().file(pdf())
 				.header(DocumentController.ANALYST_HEADER, "Audit Tester").exchange();
 
-		// Extraction runs synchronously in tests, so the document is already PROCESSING and the newest events are
-		// fact extraction and text extraction (by "system") and, before them, the upload (by the analyst).
-		assertThat(mvc.get().uri("/api/v1/workspaces/{id}/documents?status=PROCESSING", workspaceId))
+		// Processing runs synchronously in tests, so the document is already REVIEW_REQUIRED and the newest events
+		// are conflict detection, fact extraction and text extraction (by "system") and, before them, the upload
+		// (by the analyst).
+		assertThat(mvc.get().uri("/api/v1/workspaces/{id}/documents?status=REVIEW_REQUIRED", workspaceId))
 				.hasStatusOk()
 				.bodyJson()
-				.hasPathSatisfying("$[0].status", v -> v.assertThat().isEqualTo("PROCESSING"));
+				.hasPathSatisfying("$[0].status", v -> v.assertThat().isEqualTo("REVIEW_REQUIRED"));
 		assertThat(mvc.get().uri("/api/v1/workspaces/{id}/audit-events", workspaceId))
 				.hasStatusOk()
 				.bodyJson()
-				.hasPathSatisfying("$[0].eventType", v -> v.assertThat().isEqualTo("FACTS_EXTRACTED"))
+				.hasPathSatisfying("$[0].eventType", v -> v.assertThat().isEqualTo("CONFLICTS_DETECTED"))
 				.hasPathSatisfying("$[0].actor", v -> v.assertThat().isEqualTo("system"))
-				.hasPathSatisfying("$[1].eventType", v -> v.assertThat().isEqualTo("DOCUMENT_EXTRACTED"))
+				.hasPathSatisfying("$[1].eventType", v -> v.assertThat().isEqualTo("FACTS_EXTRACTED"))
 				.hasPathSatisfying("$[1].actor", v -> v.assertThat().isEqualTo("system"))
-				.hasPathSatisfying("$[2].eventType", v -> v.assertThat().isEqualTo("DOCUMENT_UPLOADED"))
-				.hasPathSatisfying("$[2].actor", v -> v.assertThat().isEqualTo("Audit Tester"));
+				.hasPathSatisfying("$[2].eventType", v -> v.assertThat().isEqualTo("DOCUMENT_EXTRACTED"))
+				.hasPathSatisfying("$[2].actor", v -> v.assertThat().isEqualTo("system"))
+				.hasPathSatisfying("$[3].eventType", v -> v.assertThat().isEqualTo("DOCUMENT_UPLOADED"))
+				.hasPathSatisfying("$[3].actor", v -> v.assertThat().isEqualTo("Audit Tester"));
 	}
 
 	@Test

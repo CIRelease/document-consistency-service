@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: jdbc:mysql://localhost:3306/consistency_test
+    url: jdbc:mysql://localhost:3306/consistency_test?rewriteBatchedStatements=true
   flyway:
     # Tests only: the schema is cleaned and re-migrated at the start of each run (see CleanMigrateFlywayConfig).
     clean-disabled: false

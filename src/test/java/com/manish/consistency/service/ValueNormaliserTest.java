@@ -263,4 +263,46 @@ class ValueNormaliserTest {
 	void textStaysText() {
 		assertThat(ValueNormaliser.normalise("Jane Smith", FactValueType.TEXT)).isEqualTo(FactValue.text("Jane Smith"));
 	}
+
+	@Test
+	void aboveBelowAndExceedingAreBoundsSoTheAmountStillParses() {
+		FactValue above = ValueNormaliser.normalise("above £1m", FactValueType.MONEY);
+		FactValue upTo = ValueNormaliser.normalise("up to £1m", FactValueType.MONEY);
+
+		assertThat(above.type()).isEqualTo(FactValueType.MONEY);
+		assertThat(above.number()).isEqualByComparingTo("1000000");
+		assertThat(above.text()).isEqualTo("above £1m");
+		assertThat(upTo.number()).isEqualByComparingTo(above.number());
+		assertThat(ValueNormaliser.normalise("below 5%", FactValueType.PERCENT).number()).isEqualByComparingTo("5");
+		assertThat(ValueNormaliser.normalise("exceeding £500", FactValueType.MONEY).number())
+				.isEqualByComparingTo("500");
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = ';', value = {
+			"£1m; EXACT",
+			"up to £1m; AT_MOST",
+			"Up to a maximum of £50; AT_MOST",
+			"within 30 days; AT_MOST",
+			"no more than 3; AT_MOST",
+			"max. 10; AT_MOST",
+			"≤ £500,000; AT_MOST",
+			"<= 10%; AT_MOST",
+			"less than £1m; LESS_THAN",
+			"under 18; LESS_THAN",
+			"below 5%; LESS_THAN",
+			"< 10; LESS_THAN",
+			"at least 3%; AT_LEAST",
+			"a minimum of 2; AT_LEAST",
+			"≥ 5; AT_LEAST",
+			"above £1m; MORE_THAN",
+			"more than 5 hours; MORE_THAN",
+			"over £10,000; MORE_THAN",
+			"exceeding £500; MORE_THAN",
+			"> 10%; MORE_THAN",
+			"about £12m; EXACT",
+	})
+	void readsTheBoundInFrontOfAValue(String text, ValueNormaliser.Bound expected) {
+		assertThat(ValueNormaliser.bound(text)).isEqualTo(expected);
+	}
 }

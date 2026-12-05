@@ -24,6 +24,32 @@
     <p class="flash flash-error" th:if="${document.failureReason}" th:text="${document.failureReason}">
         The file is corrupt or could not be read.</p>
 
+    <h2>Conflicts</h2>
+    <th:block th:if="${#lists.isEmpty(openConflicts) and #lists.isEmpty(dismissedConflicts)}">
+        <p class="empty" th:if="${document.status.name() == 'UPLOADED' or document.status.name() == 'PROCESSING'}">
+            Conflicts have not been checked yet.</p>
+        <p class="empty" th:unless="${document.status.name() == 'UPLOADED' or document.status.name() == 'PROCESSING'}">
+            No conflicts found.</p>
+    </th:block>
+    <th:block th:unless="${#lists.isEmpty(openConflicts) and #lists.isEmpty(dismissedConflicts)}">
+        <p class="conflict-summary"
+           th:text="${#lists.size(openConflicts)} + ' to review, ' + ${#lists.size(dismissedConflicts)} + ' dismissed automatically'">
+            2 to review, 1 dismissed automatically</p>
+        <div class="conflicts">
+            <th:block th:each="conflict : ${openConflicts}">
+                <article th:replace="~{fragments/conflict :: card(${conflict}, ${document.id})}"></article>
+            </th:block>
+        </div>
+        <details class="dismissed-conflicts" th:unless="${#lists.isEmpty(dismissedConflicts)}">
+            <summary th:text="'Dismissed automatically (' + ${#lists.size(dismissedConflicts)} + ')'">Dismissed automatically (1)</summary>
+            <div class="conflicts">
+                <th:block th:each="conflict : ${dismissedConflicts}">
+                    <article th:replace="~{fragments/conflict :: card(${conflict}, ${document.id})}"></article>
+                </th:block>
+            </div>
+        </details>
+    </th:block>
+
     <h2>Facts</h2>
     <p class="empty" th:if="${#lists.isEmpty(facts)}">No facts have been extracted yet.</p>
 

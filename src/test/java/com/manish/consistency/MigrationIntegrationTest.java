@@ -24,7 +24,8 @@ class MigrationIntegrationTest {
 		List<String> tables = jdbc.queryForList(
 				"SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()", String.class);
 
-		assertThat(tables).contains("workspace", "document", "document_chunk", "fact", "conflict", "audit_event");
+		assertThat(tables).contains("workspace", "document", "document_chunk", "fact", "fact_term", "conflict",
+				"audit_event");
 	}
 
 	@Test

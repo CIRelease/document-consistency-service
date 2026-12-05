@@ -1,0 +1,44 @@
+package com.manish.consistency.service;
+
+import com.manish.consistency.model.FactSource;
+import com.manish.consistency.model.FactValue;
+import com.manish.consistency.model.FactValueType;
+
+/**
+ * Builds {@link FactSnapshot}s for unit tests of conflict detection. Values are parsed by the real
+ * {@link ValueNormaliser} and terms by the real {@link FactTerms}, so tests exercise the same normalisation as
+ * production.
+ */
+final class Snapshots {
+
+	static final long DOCUMENT = 100;
+	static final long OTHER_DOCUMENT = 200;
+
+	private Snapshots() {
+	}
+
+	/** A prose fact of the document under review. */
+	static FactSnapshot fact(long id, String entity, String attribute, String qualifier, String valueText,
+			FactValueType type) {
+		return fact(id, DOCUMENT, FactSource.LLM, entity, attribute, qualifier, valueText, type);
+	}
+
+	/** A prose fact of another document (a CURRENT fact in the repository). */
+	static FactSnapshot current(long id, String entity, String attribute, String qualifier, String valueText,
+			FactValueType type) {
+		return fact(id, OTHER_DOCUMENT, FactSource.LLM, entity, attribute, qualifier, valueText, type);
+	}
+
+	/** A spreadsheet cell of the document under review: entity is the sheet name. */
+	static FactSnapshot cell(long id, String sheet, String rowLabel, String column, String valueText,
+			FactValueType type) {
+		return fact(id, DOCUMENT, FactSource.SPREADSHEET, sheet, rowLabel, column, valueText, type);
+	}
+
+	static FactSnapshot fact(long id, long documentId, FactSource source, String entity, String attribute,
+			String qualifier, String valueText, FactValueType type) {
+		FactValue value = ValueNormaliser.normalise(valueText, type);
+		return new FactSnapshot(id, documentId, "doc-" + documentId + ".docx", source, "Body · ¶1", entity, attribute,
+				qualifier, value, entity + " " + attribute + " is " + valueText + ".", FactTerms.of(entity, attribute));
+	}
+}

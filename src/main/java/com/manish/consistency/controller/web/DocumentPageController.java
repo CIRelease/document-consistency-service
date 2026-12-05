@@ -1,10 +1,15 @@
 package com.manish.consistency.controller.web;
 
+import java.util.List;
+
+import com.manish.consistency.dto.ConflictResponse;
 import com.manish.consistency.dto.DocumentResponse;
 import com.manish.consistency.exception.InvalidRequestException;
 import com.manish.consistency.exception.InvalidStateException;
 import com.manish.consistency.exception.StorageException;
 import com.manish.consistency.exception.UnsupportedFileTypeException;
+import com.manish.consistency.model.ConflictStatus;
+import com.manish.consistency.service.ConflictService;
 import com.manish.consistency.service.DocumentService;
 import com.manish.consistency.service.WorkspaceService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,10 +33,13 @@ public class DocumentPageController {
 	private static final Logger log = LoggerFactory.getLogger(DocumentPageController.class);
 
 	private final DocumentService documentService;
+	private final ConflictService conflictService;
 	private final WorkspaceService workspaceService;
 
-	public DocumentPageController(DocumentService documentService, WorkspaceService workspaceService) {
+	public DocumentPageController(DocumentService documentService, ConflictService conflictService,
+			WorkspaceService workspaceService) {
 		this.documentService = documentService;
+		this.conflictService = conflictService;
 		this.workspaceService = workspaceService;
 	}
 
@@ -44,6 +52,11 @@ public class DocumentPageController {
 	@GetMapping("/documents/{documentId}")
 	public String document(@PathVariable long documentId, Model model) {
 		model.addAttribute("document", documentService.get(documentId));
+		List<ConflictResponse> conflicts = conflictService.listForDocument(documentId);
+		model.addAttribute("openConflicts",
+				conflicts.stream().filter(c -> c.status() != ConflictStatus.AUTO_DISMISSED).toList());
+		model.addAttribute("dismissedConflicts",
+				conflicts.stream().filter(c -> c.status() == ConflictStatus.AUTO_DISMISSED).toList());
 		model.addAttribute("facts", documentService.listFacts(documentId));
 		model.addAttribute("chunks", documentService.listChunks(documentId));
 		return "document";
