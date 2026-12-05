@@ -31,11 +31,29 @@ public final class ValueNormaliser {
 	private static final String NUMBER = "(?<num>\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)";
 	private static final String NEGATIVE = "(?<neg>[-\\u2212(])?\\s*";
 
+	/**
+	 * An amount, optionally in pence ("45p"), optionally a rate ("£35 per day", "45p per mile"): the word after
+	 * "per" becomes the rate basis.
+	 */
 	private static final Pattern MONEY = Pattern.compile("^" + NEGATIVE
 			+ "(?<cur1>£|€|US\\$|\\$|GBP|EUR|USD)?\\s*" + NUMBER + "\\s*"
 			+ "(?:(?<scale>thousand|million|billion|trillion|mn|bn|tn|k|m|b)\\b)?\\.?\\s*"
-			+ "(?<cur2>GBP|EUR|USD|pounds?(?: sterling)?|sterling|euros?|dollars?)?\\s*(?<close>\\))?$",
+			+ "(?:(?<pence>pence|p)\\b)?\\s*"
+			+ "(?<cur2>GBP|EUR|USD|pounds?(?: sterling)?|sterling|euros?|dollars?)?\\s*"
+			+ "(?:per\\s+(?<per>\\p{L}+)\\s*)?(?<close>\\))?$",
 			Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * Bounds in front of a value ("up to £50", "within 30 days", "at least 3%"). Ignored when parsing, but kept in
+	 * value_text, so a bound is never silently compared as an exact value. Hedges such as "about" are not bounds:
+	 * such values stay as text.
+	 */
+	private static final Pattern LEADING_QUALIFIER = Pattern.compile("^(?:up to(?: a maximum of)?|within|"
+			+ "at least|at most|no more than|not more than|no less than|not less than|more than|less than|over|under|"
+			+ "a maximum of|a minimum of|maximum of|minimum of|maximum|minimum|max\\.?|min\\.?)\\s+",
+			Pattern.CASE_INSENSITIVE);
+
+	private static final BigDecimal PENCE_PER_POUND = BigDecimal.valueOf(100);
 
 	private static final Pattern PERCENT = Pattern.compile("^" + NEGATIVE + NUMBER
 			+ "\\s*(?:%|per\\s*cent|percent)\\s*(?<close>\\))?$", Pattern.CASE_INSENSITIVE);
@@ -59,11 +77,13 @@ public final class ValueNormaliser {
 			+ "(?:'s?)?(?:\\s+(?:period|term|notice|notice period))?$", Pattern.CASE_INSENSITIVE);
 
 	private static final Map<String, Integer> NUMBER_WORDS = Map.ofEntries(Map.entry("a", 1), Map.entry("an", 1),
-			Map.entry("one", 1), Map.entry("two", 2), Map.entry("three", 3), Map.entry("four", 4),
-			Map.entry("five", 5), Map.entry("six", 6), Map.entry("seven", 7), Map.entry("eight", 8),
-			Map.entry("nine", 9), Map.entry("ten", 10), Map.entry("eleven", 11), Map.entry("twelve", 12),
-			Map.entry("eighteen", 18), Map.entry("twenty-four", 24), Map.entry("thirty", 30),
-			Map.entry("sixty", 60), Map.entry("ninety", 90));
+			Map.entry("zero", 0), Map.entry("one", 1), Map.entry("two", 2), Map.entry("three", 3),
+			Map.entry("four", 4), Map.entry("five", 5), Map.entry("six", 6), Map.entry("seven", 7),
+			Map.entry("eight", 8), Map.entry("nine", 9), Map.entry("ten", 10), Map.entry("eleven", 11),
+			Map.entry("twelve", 12), Map.entry("thirteen", 13), Map.entry("fourteen", 14), Map.entry("fifteen", 15),
+			Map.entry("sixteen", 16), Map.entry("seventeen", 17), Map.entry("eighteen", 18),
+			Map.entry("nineteen", 19), Map.entry("twenty", 20), Map.entry("twenty-four", 24),
+			Map.entry("thirty", 30), Map.entry("sixty", 60), Map.entry("ninety", 90));
 
 	/** Frequency words: count of units, unit, exact months (null when there is none). */
 	private static final Map<String, Duration> FREQUENCIES = Map.ofEntries(
@@ -97,6 +117,9 @@ public final class ValueNormaliser {
 	public static FactValue normalise(String valueText, FactValueType claimed) {
 		String text = valueText == null ? "" : valueText.strip();
 		String compact = text.replaceAll("\\s+", " ");
+		if (claimed != FactValueType.DATE && claimed != FactValueType.TEXT) {
+			compact = LEADING_QUALIFIER.matcher(compact).replaceFirst("");
+		}
 		Optional<FactValue> parsed = switch (claimed) {
 			case MONEY -> money(text, compact);
 			case PERCENT -> percent(text, compact);
@@ -157,14 +180,35 @@ public final class ValueNormaliser {
 		}
 		String cur1 = m.group("cur1");
 		String cur2 = m.group("cur2");
-		if (cur1 != null && cur2 != null) {
+		boolean pence = m.group("pence") != null;
+		if ((cur1 != null && cur2 != null) || (pence && (cur1 != null || cur2 != null || m.group("scale") != null))) {
 			return Optional.empty();
 		}
-		String currency = currencyCode(cur1 != null ? cur1 : cur2);
-		BigDecimal value = signed(m, parse(m.group("num")).multiply(scale(m.group("scale"))));
-		return fits(value)
-				? Optional.of(new FactValue(FactValueType.MONEY, text, clean(value), currency, null, null))
+		String currency = pence ? "GBP" : currencyCode(cur1 != null ? cur1 : cur2);
+		BigDecimal amount = parse(m.group("num")).multiply(scale(m.group("scale")));
+		if (pence) {
+			amount = amount.divide(PENCE_PER_POUND);
+		}
+		BigDecimal value = signed(m, amount);
+		String unit = rateUnit(currency, m.group("per"));
+		return fits(value) && (unit == null || unit.length() <= Fact.MAX_UNIT_LENGTH)
+				? Optional.of(new FactValue(FactValueType.MONEY, text, clean(value), unit, null, null))
 				: Optional.empty();
+	}
+
+	/**
+	 * The currency code, or for a rate the code and its basis: "GBP/day", "GBP/mile" ("/day" without a currency).
+	 * "per annum" is the same basis as "per year".
+	 */
+	private static String rateUnit(String currency, String per) {
+		if (per == null) {
+			return currency;
+		}
+		String basis = per.toLowerCase(Locale.ROOT);
+		if (basis.equals("annum")) {
+			basis = "year";
+		}
+		return (currency == null ? "" : currency) + "/" + basis;
 	}
 
 	private static Optional<FactValue> percent(String text, String compact) {

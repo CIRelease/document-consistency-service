@@ -37,8 +37,8 @@ public class DisplayFormatter {
 	}
 
 	/**
-	 * A fact's normalised value, shown under the value as written: "14,200,000 EUR", "12.5%", "2026-03-31",
-	 * "24 months", "30 days". Empty for TEXT values.
+	 * A fact's normalised value, shown under the value as written: "14,200,000 EUR", "35 GBP/day", "12.5%",
+	 * "2026-03-31", "24 months", "1 month", "30 days". Empty for TEXT values.
 	 */
 	public String normalisedValue(FactResponse fact) {
 		return switch (fact.valueType()) {
@@ -47,12 +47,19 @@ public class DisplayFormatter {
 			case PERCENT -> fact.valueNumber() == null ? "" : number(fact.valueNumber()) + "%";
 			case DATE -> fact.valueDate() == null ? "" : fact.valueDate().toString();
 			case DURATION -> fact.durationMonths() != null
-					? number(fact.durationMonths()) + " months"
+					? quantity(fact.durationMonths(), "months")
 					: fact.valueNumber() == null || fact.valueUnit() == null ? ""
-							: number(fact.valueNumber()) + " "
-									+ fact.valueUnit().toLowerCase(Locale.UK).replace('_', ' ');
+							: quantity(fact.valueNumber(), fact.valueUnit().toLowerCase(Locale.UK).replace('_', ' '));
 			case TEXT -> "";
 		};
+	}
+
+	/** "1 month", "18 months", "1 working day": the plural unit made singular for exactly one. */
+	private static String quantity(BigDecimal value, String pluralUnit) {
+		String unit = value.compareTo(BigDecimal.ONE) == 0 && pluralUnit.endsWith("s")
+				? pluralUnit.substring(0, pluralUnit.length() - 1)
+				: pluralUnit;
+		return number(value) + " " + unit;
 	}
 
 	private static String number(BigDecimal value) {

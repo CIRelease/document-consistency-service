@@ -162,8 +162,11 @@ decides:** the LLM proposes facts with a verbatim quote, and code checks them, p
 
   The stored quote is the chunk's own text span, never the model's copy. Facts that fail a check are dropped,
   and the counts are logged at DEBUG.
-- **Values.** Parsed by code with BigDecimal: amounts with currency (£ € $, k, m, bn, "million"), percentages,
-  numbers, ISO dates and durations. Durations get `duration_months` only when the conversion is exact (months,
+- **Values.** Parsed by code with BigDecimal: amounts with currency (£ € $, k, m, bn, "million", pence),
+  percentages, numbers, ISO dates and durations.
+  - Money rates keep their basis in the unit: "£35 per day" is 35 GBP/day, "45p per mile" is 0.45 GBP/mile.
+  - Bounds in front of a value ("up to", "within", "at least") are ignored when parsing but kept in the value
+    text. Durations get `duration_months` only when the conversion is exact (months,
   quarters, years, "annually"). "30 days" stays 30 DAYS. Anything that doesn't parse cleanly (ranges, surrounding
   words, a month without a day) is kept as TEXT.
 - **Spreadsheets (code, no LLM).** Below the header row, each number or date cell becomes a fact:

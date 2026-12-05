@@ -39,6 +39,81 @@ class ValueNormaliserTest {
 		assertThat(value.text()).isEqualTo(text);
 	}
 
+	@ParameterizedTest(name = "{0} -> {1} {2}")
+	@CsvSource(delimiter = ';', value = {
+			"£35 per day; 35; GBP/day",
+			"£140 per night; 140; GBP/night",
+			"45p per mile; 0.45; GBP/mile",
+			"45 pence per mile; 0.45; GBP/mile",
+			"£50 per occasion; 50; GBP/occasion",
+			"€20 per person; 20; EUR/person",
+			"£30,000 per annum; 30000; GBP/year",
+			"£1.2m per year; 1200000; GBP/year",
+			"45p; 0.45; GBP",
+			"up to £50 per occasion; 50; GBP/occasion",
+	})
+	void parsesMoneyRatesAndPence(String text, String amount, String unit) {
+		FactValue value = ValueNormaliser.normalise(text, FactValueType.MONEY);
+
+		assertThat(value.type()).isEqualTo(FactValueType.MONEY);
+		assertThat(value.number()).isEqualByComparingTo(amount);
+		assertThat(value.unit()).isEqualTo(unit);
+		assertThat(value.text()).as("kept as written").isEqualTo(text);
+	}
+
+	@Test
+	void ratesWithTheSameBasisAreComparable() {
+		FactValue first = ValueNormaliser.normalise("£35 per day", FactValueType.MONEY);
+		FactValue second = ValueNormaliser.normalise("£30 per day", FactValueType.MONEY);
+
+		assertThat(first.unit()).isEqualTo("GBP/day").isEqualTo(second.unit());
+		assertThat(first.number()).isEqualByComparingTo("35");
+		assertThat(second.number()).isEqualByComparingTo("30");
+		assertThat(ValueNormaliser.normalise("£35 per night", FactValueType.MONEY).unit())
+				.as("a different basis is a different unit").isEqualTo("GBP/night");
+	}
+
+	@ParameterizedTest(name = "{0} ({1}) -> {2} {3}")
+	@CsvSource(delimiter = ';', nullValues = "-", value = {
+			"up to £50; MONEY; 50; GBP",
+			"at least £1,000; MONEY; 1000; GBP",
+			"no more than 250 employees; NUMBER; 250; employees",
+			"at least 3%; PERCENT; 3; -",
+			"a maximum of 10%; PERCENT; 10; -",
+			"within fourteen days; DURATION; 14; DAYS",
+			"up to 30 days; DURATION; 30; DAYS",
+			"at least 18 months; DURATION; 18; MONTHS",
+	})
+	void leadingBoundsAreIgnoredWhenParsingButKeptInTheText(String text, FactValueType type, String number,
+			String unit) {
+		FactValue value = ValueNormaliser.normalise(text, type);
+
+		assertThat(value.type()).isEqualTo(type);
+		assertThat(value.number()).isEqualByComparingTo(number);
+		assertThat(value.unit()).isEqualTo(unit);
+		assertThat(value.text()).isEqualTo(text);
+	}
+
+	@ParameterizedTest(name = "{0} -> {1} {2}")
+	@CsvSource(delimiter = ';', value = {
+			"zero days; 0; DAYS",
+			"thirteen weeks; 13; WEEKS",
+			"fourteen days; 14; DAYS",
+			"fifteen years; 15; YEARS",
+			"nineteen months; 19; MONTHS",
+			"twenty working days; 20; WORKING_DAYS",
+			"thirty days; 30; DAYS",
+			"sixty days; 60; DAYS",
+			"ninety days; 90; DAYS",
+	})
+	void numberWordsUpToTwentyAndRoundTens(String text, String count, String unit) {
+		FactValue value = ValueNormaliser.normalise(text, FactValueType.DURATION);
+
+		assertThat(value.type()).isEqualTo(FactValueType.DURATION);
+		assertThat(value.number()).isEqualByComparingTo(count);
+		assertThat(value.unit()).isEqualTo(unit);
+	}
+
 	@Test
 	void similarAmountsInDifferentCurrenciesAreNeverConfused() {
 		FactValue euros = ValueNormaliser.normalise("€14.2m", FactValueType.MONEY);
@@ -149,6 +224,11 @@ class ValueNormaliserTest {
 			"£10–12m; MONEY",
 			"£10m to £12m; MONEY",
 			"approximately £12m; MONEY",
+			"about £35 per day; MONEY",
+			"£45p; MONEY",
+			"45p per; MONEY",
+			"£35 per day per person; MONEY",
+			"twenty-one days; DURATION",
 			"£12m); MONEY",
 			"£12m €3m; MONEY",
 			"twelve million; MONEY",
