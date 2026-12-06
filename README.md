@@ -7,6 +7,15 @@ accepted; older statements become SUPERSEDED or INCORRECT and are never deleted.
 
 **Principle: "AI gathers evidence, code decides, a human makes every final decision."**
 
+**Quick start** (details in [Running it](#running-it)):
+```bash
+mysql -uroot -e "CREATE DATABASE consistency; CREATE DATABASE consistency_test"  # MySQL 8 defaults to utf8mb4
+export ANTHROPIC_API_KEY=...         # or use cache-only mode with a warm llm-cache/
+./gradlew bootRun                    # terminal 1: http://localhost:8080
+python3 scripts/seed.py --demo       # terminal 2: needs the sample documents in samples/
+# Then upload samples/06_HR_Memo_Annual_Leave_Mar2026.pdf on the Documents page and open its review page.
+```
+
 ```
 upload (.pdf .docx .xlsx)
   │
@@ -49,7 +58,8 @@ documents against a ground truth drafted with AI help and checked by hand, in th
   (6). None was lost to a rule or to auto-dismissal ([diagnosis](eval/results/missed-rows-2026-12-06.md)).
 
 Contents: [Running it](#running-it) · [How it works](#how-it-works) ·
-[Design decisions](#design-decisions-and-trade-offs) · [Evaluation](#evaluation) ·
+[Design decisions](#design-decisions-and-trade-offs) · [At 1,000 documents](#at-1000-documents) ·
+[Security and privacy](#security-and-privacy) · [Evaluation](#evaluation) · [Shortcuts taken](#shortcuts-taken) ·
 [Limitations and improvements](#limitations-and-improvements) · [AI usage](#ai-usage)
 
 ## Running it
@@ -377,6 +387,89 @@ facts, prompts or replies at INFO or above.
 | Code checks every LLM output | Verbatim quotes and numbers mean the model cannot invent a fact or a figure | Some real facts are dropped |
 | Ignore category when matching | It is the least reliable field across documents | More candidate pairs |
 
+## At 1,000 documents
+The brief's target is up to 1,000 documents of about 100 pages each. The sample is 25 documents, about 440 pages of
+prose plus workbooks, so the target is about **230 times** the sample. Every figure marked *(estimate)* below is a
+linear projection, not a measurement.
+
+**Measured.**
+- The baseline run gave 25 documents, 6,357 facts (4,625 from spreadsheets, 1,732 from prose), 4,196 surfaced
+  conflicts and 2,479 auto-dismissed ones, at roughly 10 seconds to 5 minutes per document.
+- Three ratios come from the dev database (SELECT only). It holds the reverted widened-extraction run, so I used it
+  only for ratios the prompt barely affects:
+  - about 4.4 `fact_term` rows per prose fact and 4.6 per spreadsheet fact;
+  - about 3 facts per spreadsheet row;
+  - an average of 224 chunks per document (374 per DOCX, 28 per PDF, 267 per workbook).
+
+**Bounded per upload, whatever the repository size:**
+- **Candidates:** one SQL query per distinct term set returns at most 50 facts, read from the index
+  `ix_fact_term_lookup (workspace_id, term, fact_id)`. At most 5 pairs are kept per new fact.
+- **Judge calls:** at most 300 pairs per document, in batches of 10, so at most 30 calls.
+- **Cost:** extraction is about $0.02 per 100 pages (the baseline's $0.08 for about 440 pages), and judging is at
+  most about $0.03 per document. That is about **$0.05 per document**, or about **$50 for 1,000** at list prices
+  with an empty cache *(estimate)*.
+
+**What grows:**
+- **Tables** *(estimates)*:
+  - about 1.5 million facts (6,357 × 230);
+  - about 6.6 million `fact_term` rows;
+  - about 1.3 million chunks.
+
+  The lookup reads the index only, but each term's posting list grows with the repository, so each query reads
+  more rows.
+- **Noise.** A larger pool fills the 50-fact shortlist and the 5 slots per fact more easily. The common-term cutoff
+  (5% of the pool) rises to about 73,000 facts *(estimate)*, so more shared words count as evidence.
+- **Pairs over the judge cap.** This is already visible in the sample: document 04 had 1,009 surfaced conflicts
+  against a cap of 300 judged pairs, so at least 709 were never judged. At the sample's prose ratio (1,732
+  prose facts over about 440 pages), a 100-page prose document would have about 400 facts and up to about 2,000
+  kept pairs at 5 per fact *(estimate)*, still far over the cap. Everything over 300 is stored as AMBIGUOUS and OPEN,
+  and blocks acceptance until an analyst decides it. At this scale that, not cost, is the binding limit.
+
+**Bulk load.**
+- Strictly one at a time, as the seed does today, 1,000 documents at 1 to 5 minutes each would take about 17 to 83
+  hours *(estimate)*, and 100-page documents sit at the slow end.
+- Text and fact extraction do not depend on the repository, so they can run in parallel.
+- Conflict detection and accept must stay ordered per workspace, because each document is compared with what was
+  accepted before it.
+
+**Design changes for scale** (options, not built):
+- A queue with workers for extraction, and an ordered queue per workspace for detection and accept.
+- Bounded concurrency for LLM calls, within the API's rate limits.
+- Cutting candidate noise first, starting with heading dates as periods (see [improvements](#limitations-and-improvements)),
+  before widening extraction. The [experiment](#experiment-widened-extraction-reverted) showed the order matters.
+- Embeddings as a possible extra candidate source, to be evaluated against the same ground truth before adoption.
+- Partitioning `fact` and `fact_term` by workspace. Every lookup already filters on `workspace_id` first.
+
+## Security and privacy
+
+**What exists:**
+- **Personal-data masking** runs before the cache and the API: emails, UK phone numbers and NI numbers become
+  placeholders, and the real values are put back in the reply.
+- **Logging:** no document text, facts, prompts or replies in logs at INFO or above. Audit payloads hold ids, enums
+  and counts only.
+- **Prompt injection:** chunk and fact text is marked as untrusted data in a delimited block. The model has no
+  tools, replies are structured output, and every reply is checked in code.
+- **Uploads** are checked by extension and content signature, limited to 50 MB and stored under their SHA-256,
+  never the original filename. XLSX zip-bomb limits apply.
+- **Secrets** come only from environment variables or the git-ignored `application-local.yaml`.
+- **Audit:** the audit log is append-only, and nothing is ever deleted.
+
+**Gaps:**
+- Names, addresses and other identifiers are not masked.
+- Document content (chunks for extraction, the two facts for judging) is sent to an external LLM API.
+- There is no authentication: an analyst only states a name.
+- There is no encryption at rest for the database or the stored files.
+- The pages have no CSRF protection.
+
+**What a production version would need** (options):
+- **Identity:** single sign-on with roles (uploader, reviewer, administrator), and CSRF tokens on the pages.
+- **Encryption at rest** for the database and the file store, with keys in a managed key service.
+- **LLM data handling:** a contract covering data retention and processing region, or a model endpoint hosted in
+  the required region, plus masking of names and addresses (for example with an entity recogniser) for sensitive
+  workspaces.
+- **Uploads:** malware scanning, and retention and deletion rules for the stored files that respect the audit trail.
+- **Secrets** in a secrets manager rather than a local file.
+
 ## Evaluation
 
 ### Method
@@ -448,6 +541,30 @@ The extraction prompt was widened to ask for those six kinds of statement (commi
 - The likely cause of the losses, not proven, is that more facts compete for the fixed candidate limits (50-fact
   shortlist, 5 pairs per fact, 300 judged pairs). RC01 looks like judge variance.
 - **Conclusion:** reduce candidate noise first, then widen extraction.
+
+### In production
+- **Analyst resolutions become live labels.** The share of conflicts resolved as NOT_A_CONFLICT is a false-positive
+  signal, by document type and by detection method. KEEP_NEW and KEEP_EXISTING confirm real conflicts.
+- **Track per upload:** the judge's confidence distribution, and the rate of unjudged pairs (judge failures and
+  pairs over the cap).
+- **Re-run the offline evaluation** on every prompt or model change, and compare it with the last committed report
+  before release.
+
+## Shortcuts taken
+- No login or roles.
+- A single workspace in practice: the data model and the API are per workspace, but a migration creates one and the
+  pages always use it.
+- The seed imports the baseline as BOTH_VALID with the note "Baseline import, not reviewed", so the seeded
+  repository was never reviewed by a person.
+- Polling instead of push for processing status.
+- No crash recovery for documents left in processing.
+- Local file storage without encryption at rest.
+- Pattern-based personal-data masking only.
+- No OCR.
+- No testing with self-generated documents: only the 25 samples and the fixtures in the tests.
+- Documents in review at the same time are not compared with each other.
+
+Details are in [Known limitations](#known-limitations).
 
 ## Limitations and improvements
 
