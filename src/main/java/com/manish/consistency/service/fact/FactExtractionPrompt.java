@@ -27,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class FactExtractionPrompt {
 
-	public static final String VERSION = "fact-extraction-v2";
+	public static final String VERSION = "fact-extraction-v3";
 
 	static final String SYSTEM_PROMPT_RESOURCE = "prompts/fact-extraction-system.txt";
 

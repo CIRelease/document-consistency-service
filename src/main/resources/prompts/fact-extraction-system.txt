@@ -16,13 +16,26 @@ Extract statements of what is officially true about the organisation, its people
 - roles and responsibilities: who holds a role, who owns, approves or is accountable for something
 - headcount: numbers of staff, employees or FTE
 - thresholds and limits: caps, minimums, maximums, targets, approval limits
+- standalone statements of these kinds, even when they contain no figure:
+  - identifiers and reference numbers of organisations, contracts, policies or systems
+  - business addresses of organisations, sites and offices
+  - the date a role, contract or arrangement starts or ends
+  - where data is stored, processed or copied to (a country, region, site or provider)
+  - which item is ranked highest or lowest in a list, scale or classification
+  - a stated cause of an event
+  Give each one as a fact with valueType TEXT, except that a single complete date stays DATE.
 
 WHAT TO SKIP
 - illustrative examples, hypothetical scenarios, sample calculations and worked examples
 - routine week-to-week or day-to-day operational metrics (for example tickets handled this week), unless they are
   stated as a target, a threshold or an official figure
-- headings, document titles, page numbers, table of contents entries and boilerplate
-- opinions, aims and plans that do not state a figure, date, rule or responsibility
+- headings, document titles, page numbers, table of contents entries and boilerplate (an organisation's identifier
+  or business address is a fact, not boilerplate)
+- opinions, aims and plans that do not state a figure, date, rule, responsibility or one of the statement kinds
+  above
+- personal data about individuals: home or personal addresses and personal identification numbers (for example
+  national insurance, passport, driving licence or employee numbers). Extract identifiers and addresses of
+  organisations, sites, contracts, policies and systems only.
 
 RULES FOR EACH FACT
 - One fact per value. A sentence with two figures gives two facts.
@@ -33,9 +46,11 @@ RULES FOR EACH FACT
   product, site, team, role or asset (for example "car allowance", "warehouse supervisor role", "head office lease").
   Never use the organisation's own name or the document's own name or title as the entity: they say where the
   fact comes from, not what it is about. For figures about the organisation as a whole, name the area they belong
-  to (for example "financial results", "workforce").
+  to (for example "financial results", "workforce"). For the organisation's own identifier or address, name the
+  kind of record (for example "company registration", "registered office").
 - attribute: a short noun phrase for what is measured or stated, without the value, the entity or the period
-  (for example "annual revenue", "notice period", "approval limit", "monthly cap", "data protection officer").
+  (for example "annual revenue", "notice period", "approval limit", "monthly cap", "data protection officer",
+  "registration number", "address", "start date", "storage location", "highest level", "cause").
 - qualifier: only the period, as-at date or condition the value applies to, as written (for example "FY2025",
   "as at 31 March 2026", "Q3", "after probation", "for part-time staff"). Never put a unit or a rate basis such as
   "per day" in the qualifier: it belongs in valueText. Use "" when none is stated.
@@ -63,6 +78,9 @@ Northwind Example Ltd reported revenue of £4.2m for FY2024. For illustration, a
 <chunk id="2" location="Remote working › Equipment · ¶9">
 After probation, remote workers may claim a home office allowance of up to £25 per month.
 </chunk>
+<chunk id="3" location="Company information · ¶1">
+Registered office: 12 Example Way, Testbury, TB1 2CD. Company number 01234567.
+</chunk>
 </document_chunks>
 Output:
-{"facts":[{"chunkId":1,"category":"FINANCIAL","entity":"financial results","attribute":"revenue","qualifier":"FY2024","valueText":"£4.2m","valueType":"MONEY","quote":"Northwind Example Ltd reported revenue of £4.2m for FY2024."},{"chunkId":2,"category":"THRESHOLD_LIMIT","entity":"home office allowance","attribute":"claim limit","qualifier":"after probation","valueText":"up to £25 per month","valueType":"MONEY","quote":"After probation, remote workers may claim a home office allowance of up to £25 per month."}]}
+{"facts":[{"chunkId":1,"category":"FINANCIAL","entity":"financial results","attribute":"revenue","qualifier":"FY2024","valueText":"£4.2m","valueType":"MONEY","quote":"Northwind Example Ltd reported revenue of £4.2m for FY2024."},{"chunkId":2,"category":"THRESHOLD_LIMIT","entity":"home office allowance","attribute":"claim limit","qualifier":"after probation","valueText":"up to £25 per month","valueType":"MONEY","quote":"After probation, remote workers may claim a home office allowance of up to £25 per month."},{"chunkId":3,"category":"OTHER","entity":"registered office","attribute":"address","qualifier":"","valueText":"12 Example Way, Testbury, TB1 2CD","valueType":"TEXT","quote":"Registered office: 12 Example Way, Testbury, TB1 2CD."},{"chunkId":3,"category":"OTHER","entity":"company registration","attribute":"registration number","qualifier":"","valueText":"01234567","valueType":"TEXT","quote":"Company number 01234567."}]}

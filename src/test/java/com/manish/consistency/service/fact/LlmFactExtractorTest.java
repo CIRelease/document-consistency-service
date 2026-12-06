@@ -219,6 +219,28 @@ class LlmFactExtractorTest {
 	}
 
 	@Test
+	void cachedRepliesToAnEarlierPromptAreNotReused() throws IOException {
+		LlmBatch batch = new LlmBatch(List.of(new LlmBatch.Entry(1, "¶1", "Revenue was £12.1m in FY2025.")));
+		LlmRequest request = extractor(scriptedModel, true).request(batch);
+		assertThat(request.promptVersion()).isEqualTo(FactExtractionPrompt.VERSION).isEqualTo("fact-extraction-v3");
+		assertThat(request.systemPrompt()).isEqualTo(new FactExtractionPrompt(jsonMapper).systemPrompt());
+		// Replies cached for the same batch under an earlier version and an earlier wording of the prompt.
+		LlmClient cache = cachedChain();
+		script.add(VALID);
+		script.add(VALID);
+		cache.complete(new LlmRequest(request.model(), request.systemPrompt(), request.userPrompt(),
+				request.maxTokens(), "fact-extraction-v2", request.effort(), request.outputSchema()));
+		cache.complete(new LlmRequest(request.model(), "An earlier system prompt.", request.userPrompt(),
+				request.maxTokens(), request.promptVersion(), request.effort(), request.outputSchema()));
+		assertThat(modelCalls).isEqualTo(2);
+
+		script.add(VALID);
+		assertThat(cache.complete(request).cacheHit()).isFalse();
+		assertThat(modelCalls).as("the current prompt misses both cached replies").isEqualTo(3);
+		assertThat(cacheFiles()).hasSize(3);
+	}
+
+	@Test
 	void documentWithOnlySpreadsheetChunksMakesNoCall() {
 		LlmFactExtractor.Result result = extractor(scriptedModel, true).extract(7, List.of(chunks.get(1)));
 

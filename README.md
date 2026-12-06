@@ -253,9 +253,20 @@ After text extraction, the same background flow turns the chunks into facts. **T
 decides:** the LLM proposes facts with a verbatim quote, and code checks them, parses the values and stores them.
 
 - **Prose (LLM).** Each batch is sent with a generic system prompt (`src/main/resources/prompts/fact-extraction-system.txt`,
-  version `fact-extraction-v2`). Chunk text is marked as untrusted data, and the model has no tools.
+  version `fact-extraction-v3`). Chunk text is marked as untrusted data, and the model has no tools.
   - The model is asked for statements of what is officially true: figures, dates, contract terms, policy rules,
     roles, headcount and thresholds. It skips illustrative examples and routine operational metrics.
+  - It is also asked for standalone statements, stored as TEXT (a single complete date stays DATE):
+    - identifiers and reference numbers of organisations, contracts, policies or systems;
+    - business addresses;
+    - when a role, contract or arrangement starts or ends;
+    - where data is stored, processed or copied to;
+    - which item ranks highest or lowest;
+    - a stated cause of an event.
+  - Personal data about individuals (home or personal addresses, personal identification numbers) is excluded.
+    Personal-data masking still runs before every call.
+  - Any change to the prompt or its version changes the response-cache key, so cached replies to an earlier
+    prompt are never reused.
   - Each fact has `chunkId`, `category`, `entity`, `attribute`, `qualifier`, `valueText`, `valueType` and `quote`.
   - The entity is the specific thing the fact is about (an allowance, a contract, a role), never the
     organisation's or the document's own name.
