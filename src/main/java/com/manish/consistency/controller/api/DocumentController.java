@@ -7,8 +7,10 @@ import com.manish.consistency.dto.ChunkResponse;
 import com.manish.consistency.dto.ConflictResponse;
 import com.manish.consistency.dto.DocumentResponse;
 import com.manish.consistency.dto.FactResponse;
+import com.manish.consistency.dto.RejectRequest;
 import com.manish.consistency.model.document.DocumentStatus;
 import com.manish.consistency.service.conflict.ConflictService;
+import com.manish.consistency.service.document.DocumentDecisionService;
 import com.manish.consistency.service.document.DocumentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -17,12 +19,14 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -43,10 +47,13 @@ public class DocumentController {
 
 	private final DocumentService documentService;
 	private final ConflictService conflictService;
+	private final DocumentDecisionService documentDecisionService;
 
-	public DocumentController(DocumentService documentService, ConflictService conflictService) {
+	public DocumentController(DocumentService documentService, ConflictService conflictService,
+			DocumentDecisionService documentDecisionService) {
 		this.documentService = documentService;
 		this.conflictService = conflictService;
+		this.documentDecisionService = documentDecisionService;
 	}
 
 	@PostMapping(path = "/workspaces/{workspaceId}/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -142,5 +149,49 @@ public class DocumentController {
 					schema = @Schema(implementation = ProblemDetail.class)))
 	public List<ConflictResponse> conflicts(@PathVariable long documentId) {
 		return conflictService.listForDocument(documentId);
+	}
+
+	@PostMapping("/documents/{documentId}/accept")
+	@Operation(summary = "Accept a document",
+			description = "Allowed only when no conflict is open and the resolutions agree. In one transaction the "
+					+ "document's facts become CURRENT (or INCORRECT where a resolution rejected them) and facts "
+					+ "replaced by KEEP_NEW become SUPERSEDED. The stored file is never changed.")
+	@ApiResponse(responseCode = "200", description = "The accepted document")
+	@ApiResponse(responseCode = "400", description = "Missing or invalid analyst name",
+			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "404", description = "Document not found",
+			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "409", description = "Not in review, conflicts still open, resolutions that "
+			+ "contradict each other, or a fact to be superseded was changed by another document",
+			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public DocumentResponse accept(@PathVariable long documentId,
+			@Parameter(in = ParameterIn.HEADER, required = true,
+					description = "Name of the analyst making the change (identification only), 2 to 60 characters")
+			@RequestHeader(ANALYST_HEADER) String analystName) {
+		return documentDecisionService.accept(documentId, analystName);
+	}
+
+	@PostMapping(path = "/documents/{documentId}/reject", consumes = MediaType.APPLICATION_JSON_VALUE)
+	@Operation(summary = "Reject a document",
+			description = "Needs a reason (1 to 500 characters). The document's facts become DISCARDED and its open "
+					+ "conflicts CLOSED; the repository's facts are untouched.")
+	@ApiResponse(responseCode = "200", description = "The rejected document")
+	@ApiResponse(responseCode = "400", description = "Missing or invalid analyst name or reason",
+			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "404", description = "Document not found",
+			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "409", description = "The document is not in review",
+			content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public DocumentResponse reject(@PathVariable long documentId, @Valid @RequestBody RejectRequest request,
+			@Parameter(in = ParameterIn.HEADER, required = true,
+					description = "Name of the analyst making the change (identification only), 2 to 60 characters")
+			@RequestHeader(ANALYST_HEADER) String analystName) {
+		return documentDecisionService.reject(documentId, request.reason(), analystName);
 	}
 }

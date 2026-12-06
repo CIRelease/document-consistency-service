@@ -20,9 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ConflictService {
 
-	/** Open before dismissed and resolved. */
+	/** Open before resolved, dismissed and closed. */
 	private static final Map<ConflictStatus, Integer> STATUS_ORDER = Map.of(ConflictStatus.OPEN, 0,
-			ConflictStatus.RESOLVED, 1, ConflictStatus.AUTO_DISMISSED, 2);
+			ConflictStatus.RESOLVED, 1, ConflictStatus.AUTO_DISMISSED, 2, ConflictStatus.CLOSED, 3);
 
 	/** The most serious proposals first. */
 	private static final Map<ConflictCategory, Integer> CATEGORY_ORDER = Map.of(ConflictCategory.CONTRADICTION, 0,

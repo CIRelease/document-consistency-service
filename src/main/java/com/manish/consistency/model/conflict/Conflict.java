@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Objects;
 
+import com.manish.consistency.exception.InvalidStateException;
 import com.manish.consistency.model.document.Document;
 import com.manish.consistency.model.fact.Fact;
 import com.manish.consistency.model.workspace.Workspace;
@@ -84,8 +85,13 @@ public class Conflict {
 	@Column(nullable = false, length = 16)
 	private ConflictStatus status;
 
+	@Enumerated(EnumType.STRING)
 	@Column(length = 32)
-	private String resolution;
+	private ConflictResolution resolution;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "resolution_fact_id")
+	private Fact resolutionFact;
 
 	@Column(name = "decided_by", length = 100)
 	private String decidedBy;
@@ -133,6 +139,31 @@ public class Conflict {
 		this.model = model;
 		this.status = Objects.requireNonNull(status);
 		this.createdAt = Objects.requireNonNull(createdAt);
+	}
+
+	/**
+	 * Records (or replaces) the analyst's decision; status → RESOLVED. Changes no fact: the effects apply when the
+	 * document is accepted. The caller checks that the resolution suits the scope and that the document is in review.
+	 *
+	 * @param keptFact the fact kept by KEEP_THIS (one of the pair), otherwise {@code null}
+	 */
+	public void resolve(ConflictResolution resolution, Fact keptFact, String note, String analyst, Instant now) {
+		if (status == ConflictStatus.CLOSED) {
+			throw new InvalidStateException("Conflict " + id + " is closed; it can no longer be resolved.");
+		}
+		this.resolution = Objects.requireNonNull(resolution);
+		this.resolutionFact = resolution == ConflictResolution.KEEP_THIS ? Objects.requireNonNull(keptFact) : null;
+		this.note = note;
+		this.decidedBy = Objects.requireNonNull(analyst);
+		this.decidedAt = Objects.requireNonNull(now);
+		this.status = ConflictStatus.RESOLVED;
+	}
+
+	/** OPEN → CLOSED, when the document is rejected before the conflict was decided. */
+	public void close() {
+		if (status == ConflictStatus.OPEN) {
+			this.status = ConflictStatus.CLOSED;
+		}
 	}
 
 	public Long getId() {
@@ -191,8 +222,13 @@ public class Conflict {
 		return status;
 	}
 
-	public String getResolution() {
+	public ConflictResolution getResolution() {
 		return resolution;
+	}
+
+	/** The fact kept by KEEP_THIS, otherwise {@code null}. */
+	public Fact getResolutionFact() {
+		return resolutionFact;
 	}
 
 	public String getDecidedBy() {

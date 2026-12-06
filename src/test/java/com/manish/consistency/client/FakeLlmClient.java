@@ -23,6 +23,8 @@ public class FakeLlmClient implements LlmClient {
 	private static final Function<LlmRequest, String> DEFAULT = request -> isJudge(request) ? NO_VERDICTS : NO_FACTS;
 	private static final Pattern CHUNK_ID = Pattern.compile("<chunk id=\"(\\d+)\"");
 	private static final Pattern PAIR_ID = Pattern.compile("\"pairId\":(\\d+)");
+	private static final Pattern CHUNK_TEXT = Pattern.compile("<chunk id=\"(\\d+)\"[^>]*>\\n?(.*?)\\n?</chunk>",
+			Pattern.DOTALL);
 
 	private volatile Function<LlmRequest, String> responder = DEFAULT;
 	private final List<LlmRequest> requests = new CopyOnWriteArrayList<>();
@@ -93,5 +95,26 @@ public class FakeLlmClient implements LlmClient {
 			ids.add(Long.parseLong(matcher.group(1)));
 		}
 		return ids;
+	}
+
+	/** A fact the scripted model reports for any chunk whose text contains its quote. */
+	public record ScriptedFact(String quote, String entity, String attribute, String valueText, String valueType) {
+	}
+
+	/** A fact-extraction reply with every scripted fact whose quote is in one of the request's chunks. */
+	public static String facts(LlmRequest request, List<ScriptedFact> facts) {
+		List<String> items = new ArrayList<>();
+		Matcher chunk = CHUNK_TEXT.matcher(request.userPrompt());
+		while (chunk.find()) {
+			for (ScriptedFact fact : facts) {
+				if (chunk.group(2).contains(fact.quote())) {
+					items.add("{\"chunkId\":" + chunk.group(1) + ",\"category\":\"POLICY_RULE\",\"entity\":\""
+							+ fact.entity() + "\",\"attribute\":\"" + fact.attribute() + "\",\"qualifier\":\"\","
+							+ "\"valueText\":\"" + fact.valueText() + "\",\"valueType\":\"" + fact.valueType()
+							+ "\",\"quote\":\"" + fact.quote() + "\"}");
+				}
+			}
+		}
+		return "{\"facts\":[" + String.join(",", items) + "]}";
 	}
 }

@@ -7,6 +7,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -39,6 +41,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(InvalidStateException.class)
 	public ProblemDetail handleInvalidState(InvalidStateException ex) {
 		return problem(HttpStatus.CONFLICT, "Invalid state", ex.getMessage());
+	}
+
+	/** A concurrent change to the same row (version check) or a lock that could not be taken in time. */
+	@ExceptionHandler({ OptimisticLockingFailureException.class, PessimisticLockingFailureException.class })
+	public ProblemDetail handleConcurrentChange(RuntimeException ex) {
+		log.warn("Concurrent change rejected: {}", ex.getClass().getSimpleName());
+		return problem(HttpStatus.CONFLICT, "Changed concurrently",
+				"Someone else changed this at the same time. Reload and try again.");
 	}
 
 	@ExceptionHandler(DuplicateDocumentException.class)

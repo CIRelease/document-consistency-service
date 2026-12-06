@@ -5,7 +5,9 @@ import java.util.List;
 
 import com.manish.consistency.model.fact.Fact;
 import com.manish.consistency.model.fact.FactStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -21,6 +23,18 @@ public interface FactRepository extends JpaRepository<Fact, Long> {
 	List<Fact> findByIdInWithChunkAndDocument(@Param("ids") Collection<Long> ids);
 
 	boolean existsByDocumentId(Long documentId);
+
+	/** A document's facts with the given status. */
+	List<Fact> findByDocumentIdAndStatus(Long documentId, FactStatus status);
+
+	/**
+	 * The given facts, locked (SELECT … FOR UPDATE) for the accept-time currency check. No fetch join: that would
+	 * lock the joined document rows too.
+	 */
+	// Ascending id order: concurrent accepts always take row locks in the same order, so they cannot deadlock.
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select f from Fact f where f.id in :ids order by f.id")
+	List<Fact> findByIdInForUpdate(@Param("ids") Collection<Long> ids);
 
 	/** Changes the status of a document's facts that have one status to another; returns how many changed. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)

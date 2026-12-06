@@ -45,8 +45,21 @@ public class AuditService {
 	@Transactional
 	public void record(Workspace workspace, Document document, String actor, AuditEventType eventType,
 			Map<String, Object> payload) {
+		record(workspace, document, null, actor, eventType, payload);
+	}
+
+	/**
+	 * Records an event about one conflict of a document.
+	 *
+	 * @param conflictId the conflict, or {@code null}
+	 * @param payload    small JSON-serialisable details: ids, enums and counts, never document text
+	 */
+	@Transactional
+	public void record(Workspace workspace, Document document, Long conflictId, String actor,
+			AuditEventType eventType, Map<String, Object> payload) {
 		String json = payload == null || payload.isEmpty() ? null : jsonMapper.writeValueAsString(payload);
-		auditEventRepository.save(new AuditEvent(workspace, document, eventType, actor, json, Instant.now(clock)));
+		auditEventRepository.save(new AuditEvent(workspace, document, conflictId, eventType, actor, json,
+				Instant.now(clock)));
 	}
 
 	/** The newest events in the workspace, newest first, at most {@value #RECENT_LIMIT}. */

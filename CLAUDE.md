@@ -37,8 +37,9 @@ com.manish.consistency
 ├── repository    Spring Data JPA repositories
 └── service       all business logic, by pipeline stage; classes named by role
     ├── audit     AuditService (append-only audit log)
-    ├── conflict  candidate lookup, comparison rules, the LLM judge, conflict detection and reading
-    ├── document  upload (DocumentService), file type check, the background pipeline and failure recording
+    ├── conflict  candidate lookup, comparison rules, the LLM judge, conflict detection, reading and resolution
+    ├── document  upload (DocumentService), file type check, the background pipeline, failure recording, and the
+    │             accept and reject decision (DocumentDecisionService)
     ├── fact      fact extraction: chunk selection, LLM extraction and checks, spreadsheet facts, value parsing
     ├── storage   DocumentStorage + LocalDocumentStorage
     ├── text      text extraction into located chunks (PDF, DOCX, XLSX) and spreadsheet reading

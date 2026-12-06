@@ -8,7 +8,8 @@ INCORRECT, never deleted.
 > Status: documents can be uploaded; in the background their text is extracted into located chunks, then into
 > checked, normalised facts (status PENDING), and then checked for conflicts within the document and against the
 > repository's current facts. The document then waits in REVIEW_REQUIRED with its conflicts shown side by side.
-> Resolving conflicts and accepting or rejecting documents is added in the next step.
+> The analyst resolves each conflict and accepts or rejects the document through the API. The review page that
+> drives this workflow is the next step.
 
 ## Prerequisites
 
@@ -74,6 +75,9 @@ All errors are RFC 9457 ProblemDetail (`application/problem+json`). Full details
 | `GET  /api/v1/documents/{documentId}/chunks`             | Extracted text chunks with locations, in order     |
 | `GET  /api/v1/documents/{documentId}/facts`              | Extracted facts with location, quote and value     |
 | `GET  /api/v1/documents/{documentId}/conflicts`          | Conflicts, both facts side by side, open first     |
+| `POST /api/v1/conflicts/{conflictId}/resolution`         | Resolve a conflict `{resolution, factId?, note?}`   |
+| `POST /api/v1/documents/{documentId}/accept`             | Accept a document in review                        |
+| `POST /api/v1/documents/{documentId}/reject`             | Reject a document in review `{reason}`             |
 | `GET  /api/v1/workspaces/{workspaceId}/audit-events`     | Audit log, newest first (at most 200)              |
 
 ```bash
@@ -350,6 +354,54 @@ and its pending facts become DISCARDED.
 
 All settings are under `consistency.detection` in `application.yaml`.
 
+## Review: resolving conflicts and deciding documents
+
+**AI gathers evidence, code decides, the analyst makes every final decision.** Stored files are never edited:
+decisions change the status of facts, conflicts and documents only, and nothing is deleted.
+
+### Resolving a conflict
+Allowed only while the document is REVIEW_REQUIRED. A conflict can be resolved again (the latest decision counts),
+and each change is audited as CONFLICT_RESOLVED. Resolving changes no fact; the effects apply on accept.
+
+| Resolution     | Scope           | On accept: this document's fact | On accept: the other fact |
+|----------------|-----------------|---------------------------------|---------------------------|
+| KEEP_NEW       | repository      | CURRENT                         | CURRENT → SUPERSEDED, linked to the fact that replaced it |
+| KEEP_EXISTING  | repository      | INCORRECT                       | unchanged                 |
+| KEEP_THIS      | within document | the kept fact CURRENT           | the other fact INCORRECT  |
+| BOTH_VALID     | either          | CURRENT                         | unchanged (CURRENT)       |
+| NOT_A_CONFLICT | either          | CURRENT                         | unchanged (CURRENT)       |
+
+- KEEP_THIS needs the `factId` of the fact to keep.
+- A note of up to 500 characters is optional.
+- Pairs dismissed automatically can be resolved too, which re-opens them.
+
+### Accepting a document (one transaction: all or nothing)
+1. Every conflict must be decided. A conflict still OPEN blocks the accept (409), including pairs the judge never
+   assessed: those are counted separately in the message ("2 conflicts are still open (1 not assessed by the
+   judge)"). Letting them through would let the repository contradict itself whenever the LLM is unavailable.
+2. The resolutions must agree. A fact that one resolution keeps and another rejects blocks the accept (409),
+   naming the conflicts.
+3. **Concurrency guard:** each fact to be superseded is locked and must still be CURRENT. If another document
+   changed it after this review started, the accept fails (409) and nothing changes. Locks are taken in
+   ascending id order, so two concurrent accepts cannot deadlock.
+4. The document's facts become CURRENT, or INCORRECT where a resolution rejected them. Replaced repository facts
+   become SUPERSEDED. If two of the new facts replace the same fact, it links to the one with the lower id.
+5. The document becomes ACCEPTED with who and when, and DOCUMENT_ACCEPTED is audited with counts.
+
+### Rejecting a document
+Needs a reason (1–500 characters, stored on the document and not in the audit log). The document's facts become
+DISCARDED and its open conflicts CLOSED. Repository facts are untouched. DOCUMENT_REJECTED is audited with counts.
+A rejected file can be uploaded again.
+
+### Fact statuses
+| Status     | Meaning |
+|------------|---------|
+| PENDING    | extracted from a document still in review |
+| CURRENT    | part of the repository's knowledge (from an accepted document); the only status compared with new uploads |
+| SUPERSEDED | replaced by a newer fact (KEEP_NEW); links to its replacement |
+| INCORRECT  | rejected by a resolution when its document was accepted |
+| DISCARDED  | from a rejected or failed document; kept for audit |
+
 ## Known limitations
 
 - A document left in UPLOADED or PROCESSING by a crash or restart is not picked up again (no recovery job yet).
@@ -382,7 +434,9 @@ All settings are under `consistency.detection` in `application.yaml`.
 - **Documents under review at the same time are not compared with each other.** Only CURRENT facts are in the
   pool, so two documents in REVIEW_REQUIRED together can both be accepted without being checked against each other.
   Re-checking on accept is a next step. Until then, **seed the workspace one document at a time**, accepting each
-  before uploading the next.
+  before uploading the next. Concurrent reviews are guarded only at accept, and only for facts a KEEP_NEW
+  resolution supersedes. BOTH_VALID or NOT_A_CONFLICT against a fact that another document replaced meanwhile is
+  not re-checked.
 - **Cells within the same sheet are not compared with each other.** There are no arithmetic checks (a total that
   does not add up) and no consistency checks between rows of one sheet. Different sheets of a workbook are compared.
 - **Some pairs are not compared at all:** different value types (a range such as "£30 to £35", stored as TEXT, is

@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Objects;
 
+import com.manish.consistency.exception.InvalidStateException;
 import com.manish.consistency.model.document.Document;
 import com.manish.consistency.model.document.DocumentChunk;
 import com.manish.consistency.model.workspace.Workspace;
@@ -23,7 +24,7 @@ import jakarta.persistence.Table;
 
 /**
  * One statement found in a document, with its exact location (chunk and quote) and its normalised value. Everything
- * except the status is fixed once stored; facts are never deleted.
+ * except the status (and, once superseded, the link to its replacement) is fixed once stored; facts are never deleted.
  */
 @Entity
 @Table(name = "fact")
@@ -95,6 +96,10 @@ public class Fact {
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 16)
 	private FactStatus status;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "superseded_by_fact_id")
+	private Fact supersededBy;
 
 	@Column(name = "prompt_version", updatable = false, length = 64)
 	private String promptVersion;
@@ -189,6 +194,36 @@ public class Fact {
 
 	public FactStatus getStatus() {
 		return status;
+	}
+
+	/** The fact that replaced this one, when SUPERSEDED. */
+	public Fact getSupersededBy() {
+		return supersededBy;
+	}
+
+	/** PENDING → CURRENT, when its document is accepted. */
+	public void accept() {
+		requireStatus(FactStatus.PENDING);
+		this.status = FactStatus.CURRENT;
+	}
+
+	/** PENDING → INCORRECT, when its document is accepted with a resolution that rejects this fact. */
+	public void markIncorrect() {
+		requireStatus(FactStatus.PENDING);
+		this.status = FactStatus.INCORRECT;
+	}
+
+	/** CURRENT → SUPERSEDED, replaced by a fact of a newly accepted document. */
+	public void supersede(Fact newer) {
+		requireStatus(FactStatus.CURRENT);
+		this.supersededBy = Objects.requireNonNull(newer);
+		this.status = FactStatus.SUPERSEDED;
+	}
+
+	private void requireStatus(FactStatus expected) {
+		if (status != expected) {
+			throw new InvalidStateException("Fact " + id + " is " + status + "; expected " + expected + ".");
+		}
 	}
 
 	public String getPromptVersion() {

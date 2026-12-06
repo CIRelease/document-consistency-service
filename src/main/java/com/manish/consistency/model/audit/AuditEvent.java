@@ -41,6 +41,10 @@ public class AuditEvent {
 	@JoinColumn(name = "document_id")
 	private Document document;
 
+	/** The conflict the event concerns (CONFLICT_RESOLVED), or {@code null}; the foreign key is in V1. */
+	@Column(name = "conflict_id")
+	private Long conflictId;
+
 	@Enumerated(EnumType.STRING)
 	@Column(name = "event_type", nullable = false, length = 64)
 	private AuditEventType eventType;
@@ -60,8 +64,15 @@ public class AuditEvent {
 
 	public AuditEvent(Workspace workspace, Document document, AuditEventType eventType, String actor,
 			String payload, Instant occurredAt) {
+		this(workspace, document, null, eventType, actor, payload, occurredAt);
+	}
+
+	/** An event about one conflict of the document. */
+	public AuditEvent(Workspace workspace, Document document, Long conflictId, AuditEventType eventType,
+			String actor, String payload, Instant occurredAt) {
 		this.workspace = Objects.requireNonNull(workspace);
 		this.document = document;
+		this.conflictId = conflictId;
 		this.eventType = Objects.requireNonNull(eventType);
 		this.actor = Objects.requireNonNull(actor);
 		this.payload = payload;
@@ -70,6 +81,10 @@ public class AuditEvent {
 
 	public Long getId() {
 		return id;
+	}
+
+	public Long getConflictId() {
+		return conflictId;
 	}
 
 	public Workspace getWorkspace() {

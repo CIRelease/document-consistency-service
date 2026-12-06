@@ -12,16 +12,21 @@ import com.manish.consistency.client.FakeLlmClient;
 import com.manish.consistency.client.LlmRequest;
 import com.manish.consistency.controller.web.AnalystSessionTestSupport;
 import com.manish.consistency.dto.ConflictResponse;
+import com.manish.consistency.dto.ResolutionRequest;
 import com.manish.consistency.exception.LlmCallException;
 import com.manish.consistency.model.audit.AuditEvent;
 import com.manish.consistency.model.audit.AuditEventType;
 import com.manish.consistency.model.conflict.ConflictCategory;
+import com.manish.consistency.model.conflict.ConflictResolution;
 import com.manish.consistency.model.conflict.ConflictScope;
 import com.manish.consistency.model.conflict.ConflictStatus;
 import com.manish.consistency.model.conflict.DetectionMethod;
 import com.manish.consistency.model.document.DocumentStatus;
 import com.manish.consistency.repository.AuditEventRepository;
+import com.manish.consistency.service.document.DocumentDecisionService;
 import com.manish.consistency.service.document.DocumentService;
+import com.manish.consistency.service.document.ReviewScenario;
+import com.manish.consistency.service.document.ReviewScenario.Subject;
 import com.manish.consistency.service.document.TestFiles;
 import com.manish.consistency.service.workspace.WorkspaceService;
 import org.junit.jupiter.api.AfterEach;
@@ -51,6 +56,12 @@ class ConflictDetectionIntegrationTest {
 
 	@Autowired
 	private ConflictService conflictService;
+
+	@Autowired
+	private ConflictResolutionService resolutionService;
+
+	@Autowired
+	private DocumentDecisionService decisionService;
 
 	@Autowired
 	private WorkspaceService workspaceService;
@@ -275,6 +286,54 @@ class ConflictDetectionIntegrationTest {
 		List<String> terms = jdbc.queryForList("SELECT ft.term FROM fact_term ft JOIN fact f ON f.id = ft.fact_id "
 				+ "WHERE f.document_id = ? AND ft.workspace_id = ? ORDER BY ft.term", String.class, id, workspaceId);
 		assertThat(terms).containsExactly("allowance", "away", "hour", "meal", "rate");
+	}
+
+	/**
+	 * Only CURRENT facts of other documents are compared. Each case is set up through the real decision flow, with
+	 * subjects of random words so no other test's facts can match.
+	 */
+	@Test
+	void supersededIncorrectAndDiscardedFactsAreNeverCompared() {
+		ReviewScenario scenario = new ReviewScenario(documentService, decisionService, conflictService, llm,
+				workspaceService.defaultWorkspaceId());
+
+		// SUPERSEDED: the old fact was replaced; a new upload is compared with its replacement only.
+		Subject superseded = scenario.subject();
+		long old = scenario.factId(scenario.uploadAccepted("old.docx", superseded, "£30"), "£30");
+		long replacingDoc = scenario.upload("replacing.docx", superseded, "£35");
+		resolve(scenario.onlyConflict(replacingDoc, ConflictScope.CROSS_DOCUMENT), ConflictResolution.KEEP_NEW);
+		decisionService.accept(replacingDoc, ReviewScenario.ANALYST);
+		long laterDoc = scenario.upload("later.docx", superseded, "£40");
+
+		// INCORRECT: the new fact lost to the existing one; a new upload is compared with the existing one only.
+		Subject incorrect = scenario.subject();
+		long kept = scenario.factId(scenario.uploadAccepted("kept.docx", incorrect, "£30"), "£30");
+		long losingDoc = scenario.upload("losing.docx", incorrect, "£35");
+		resolve(scenario.onlyConflict(losingDoc, ConflictScope.CROSS_DOCUMENT), ConflictResolution.KEEP_EXISTING);
+		decisionService.accept(losingDoc, ReviewScenario.ANALYST);
+		long laterDoc2 = scenario.upload("later2.docx", incorrect, "£40");
+
+		// DISCARDED: the document was rejected; nothing is left to compare with.
+		Subject discarded = scenario.subject();
+		long rejectedDoc = scenario.upload("rejected.docx", discarded, "£35");
+		decisionService.reject(rejectedDoc, "Wrong file.", ReviewScenario.ANALYST);
+		long laterDoc3 = scenario.upload("later3.docx", discarded, "£40");
+
+		assertThat(otherFacts(laterDoc)).containsExactly(scenario.factId(replacingDoc, "£35")).doesNotContain(old);
+		assertThat(otherFacts(laterDoc2)).containsExactly(kept).doesNotContain(scenario.factId(losingDoc, "£35"));
+		assertThat(otherFacts(laterDoc3)).isEmpty();
+	}
+
+	private List<Long> otherFacts(long documentId) {
+		return conflictService.listForDocument(documentId).stream()
+				.filter(c -> c.scope() == ConflictScope.CROSS_DOCUMENT)
+				.map(c -> c.otherFact().fact().id())
+				.toList();
+	}
+
+	private void resolve(ConflictResponse conflict, ConflictResolution resolution) {
+		resolutionService.resolve(conflict.id(), new ResolutionRequest(resolution, null, null),
+				ReviewScenario.ANALYST);
 	}
 
 	@Test

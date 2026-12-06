@@ -31,6 +31,8 @@ public class Document {
 
 	/** Column size limit from V1__init.sql. */
 	public static final int MAX_FAILURE_REASON_LENGTH = 1000;
+	/** Column size limit from V6__review_decisions.sql. */
+	public static final int MAX_REJECT_REASON_LENGTH = 500;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -76,6 +78,9 @@ public class Document {
 	@Column(name = "decided_at")
 	private Instant decidedAt;
 
+	@Column(name = "reject_reason", length = MAX_REJECT_REASON_LENGTH)
+	private String rejectReason;
+
 	@Version
 	@Column(nullable = false)
 	private Long version;
@@ -117,6 +122,27 @@ public class Document {
 		this.failureReason = text.length() > MAX_FAILURE_REASON_LENGTH
 				? text.substring(0, MAX_FAILURE_REASON_LENGTH - 1) + "…"
 				: text;
+	}
+
+	/** REVIEW_REQUIRED → ACCEPTED, by the analyst. */
+	public void accept(String analyst, Instant now) {
+		requireStatus(DocumentStatus.REVIEW_REQUIRED);
+		this.status = DocumentStatus.ACCEPTED;
+		this.decidedBy = Objects.requireNonNull(analyst);
+		this.decidedAt = Objects.requireNonNull(now);
+	}
+
+	/** REVIEW_REQUIRED → REJECTED, by the analyst, with a reason (at most {@value #MAX_REJECT_REASON_LENGTH}). */
+	public void reject(String analyst, String reason, Instant now) {
+		requireStatus(DocumentStatus.REVIEW_REQUIRED);
+		String text = Objects.requireNonNull(reason);
+		if (text.isBlank() || text.length() > MAX_REJECT_REASON_LENGTH) {
+			throw new IllegalArgumentException("reason must be 1 to " + MAX_REJECT_REASON_LENGTH + " characters");
+		}
+		this.status = DocumentStatus.REJECTED;
+		this.rejectReason = text;
+		this.decidedBy = Objects.requireNonNull(analyst);
+		this.decidedAt = Objects.requireNonNull(now);
 	}
 
 	private void requireStatus(DocumentStatus... allowed) {
@@ -178,6 +204,11 @@ public class Document {
 
 	public Instant getDecidedAt() {
 		return decidedAt;
+	}
+
+	/** Why the analyst rejected the document; {@code null} unless REJECTED. */
+	public String getRejectReason() {
+		return rejectReason;
 	}
 
 	public Long getVersion() {
