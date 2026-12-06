@@ -118,7 +118,7 @@ class FlowTest(unittest.TestCase):
 
         with self.assertRaises(seed.SeedError) as raised:
             seed.wait_for_review(api, 7, sleep=sleep, clock=lambda: now[0])
-        self.assertIn("still PROCESSING after 300 s", str(raised.exception))
+        self.assertIn(f"still PROCESSING after {seed.TIMEOUT_SECONDS} s", str(raised.exception))
 
 
 if __name__ == "__main__":
