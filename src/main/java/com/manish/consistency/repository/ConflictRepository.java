@@ -2,7 +2,7 @@ package com.manish.consistency.repository;
 
 import java.util.List;
 
-import com.manish.consistency.model.Conflict;
+import com.manish.consistency.model.conflict.Conflict;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;

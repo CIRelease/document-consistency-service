@@ -23,18 +23,29 @@ com.manish.consistency
 ├── client        LlmClient interface, Anthropic implementation, personal-data masking and file-based response
 │                 cache decorators
 ├── config        OpenApiConfig, AppProperties (@ConfigurationProperties), async config
-├── controller    REST controllers under /api/v1
+├── controller
+│   ├── api       REST controllers under /api/v1
 │   └── web       Thymeleaf page controllers (call services directly, never the REST API)
 ├── dto           request/response records (never expose entities)
 ├── exception     GlobalExceptionHandler (ProblemDetail), custom exceptions
-├── model         JPA entities and enums
+├── model         JPA entities and enums, by domain
+│   ├── audit     AuditEvent, AuditEventType
+│   ├── conflict  Conflict and its category, scope, status and detection method
+│   ├── document  Document, DocumentChunk, DocumentStatus, FileFormat, LocationType
+│   ├── fact      Fact, FactValue and the fact enums
+│   └── workspace Workspace
 ├── repository    Spring Data JPA repositories
-└── service       all business logic, flat (no sub-packages); classes named by role, e.g.
-                  DocumentService, DocumentStorage + LocalDocumentStorage, PdfTextExtractor,
-                  FactExtractionService, ValueNormaliser, ConflictDetectionService, LlmJudge,
-                  ReviewService, AuditService
+└── service       all business logic, by pipeline stage; classes named by role
+    ├── audit     AuditService (append-only audit log)
+    ├── conflict  candidate lookup, comparison rules, the LLM judge, conflict detection and reading
+    ├── document  upload (DocumentService), file type check, the background pipeline and failure recording
+    ├── fact      fact extraction: chunk selection, LLM extraction and checks, spreadsheet facts, value parsing
+    ├── storage   DocumentStorage + LocalDocumentStorage
+    ├── text      text extraction into located chunks (PDF, DOCX, XLSX) and spreadsheet reading
+    └── workspace WorkspaceService, analyst names
 ```
-Package names are singular. Do not create sub-packages under service.
+Package names are singular. Tests mirror main package by package; test helpers live with what they support
+(e.g. FakeLlmClient in client, FakeLlmConfig in config). No util, common, helper, misc or support packages.
 A "workspace" is one organisation's document repository (entity `Workspace`, table `workspace`), to avoid
 confusion with Spring Data repositories. Interfaces only at real boundaries (LLM, storage, extractors).
 

@@ -3,11 +3,11 @@ package com.manish.consistency.dto;
 import java.math.BigDecimal;
 import java.time.Instant;
 
-import com.manish.consistency.model.Conflict;
-import com.manish.consistency.model.ConflictCategory;
-import com.manish.consistency.model.ConflictScope;
-import com.manish.consistency.model.ConflictStatus;
-import com.manish.consistency.model.DetectionMethod;
+import com.manish.consistency.model.conflict.Conflict;
+import com.manish.consistency.model.conflict.ConflictCategory;
+import com.manish.consistency.model.conflict.ConflictScope;
+import com.manish.consistency.model.conflict.ConflictStatus;
+import com.manish.consistency.model.conflict.DetectionMethod;
 
 /**
  * A pair of facts that may disagree, with the judge's proposal.

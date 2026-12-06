@@ -3,8 +3,8 @@ package com.manish.consistency.repository;
 import java.util.Collection;
 import java.util.List;
 
-import com.manish.consistency.model.Fact;
-import com.manish.consistency.model.FactStatus;
+import com.manish.consistency.model.fact.Fact;
+import com.manish.consistency.model.fact.FactStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;

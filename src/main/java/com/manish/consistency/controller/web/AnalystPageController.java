@@ -1,7 +1,7 @@
 package com.manish.consistency.controller.web;
 
 import com.manish.consistency.exception.InvalidRequestException;
-import com.manish.consistency.service.AnalystNames;
+import com.manish.consistency.service.workspace.AnalystNames;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;

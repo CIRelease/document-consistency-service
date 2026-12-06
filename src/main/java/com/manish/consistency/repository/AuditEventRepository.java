@@ -2,7 +2,7 @@ package com.manish.consistency.repository;
 
 import java.util.List;
 
-import com.manish.consistency.model.AuditEvent;
+import com.manish.consistency.model.audit.AuditEvent;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;

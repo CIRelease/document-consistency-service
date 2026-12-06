@@ -3,13 +3,13 @@ package com.manish.consistency.dto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-import com.manish.consistency.model.Fact;
-import com.manish.consistency.model.FactCategory;
-import com.manish.consistency.model.FactSource;
-import com.manish.consistency.model.FactStatus;
-import com.manish.consistency.model.FactValue;
-import com.manish.consistency.model.FactValueType;
-import com.manish.consistency.model.LocationType;
+import com.manish.consistency.model.document.LocationType;
+import com.manish.consistency.model.fact.Fact;
+import com.manish.consistency.model.fact.FactCategory;
+import com.manish.consistency.model.fact.FactSource;
+import com.manish.consistency.model.fact.FactStatus;
+import com.manish.consistency.model.fact.FactValue;
+import com.manish.consistency.model.fact.FactValueType;
 
 /**
  * A fact found in a document, with its location and normalised value.

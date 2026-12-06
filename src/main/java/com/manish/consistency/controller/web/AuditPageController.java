@@ -1,7 +1,7 @@
 package com.manish.consistency.controller.web;
 
-import com.manish.consistency.service.AuditService;
-import com.manish.consistency.service.WorkspaceService;
+import com.manish.consistency.service.audit.AuditService;
+import com.manish.consistency.service.workspace.WorkspaceService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;

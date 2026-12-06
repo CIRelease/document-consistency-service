@@ -8,10 +8,10 @@ import java.time.LocalDate;
 
 import com.manish.consistency.config.AppProperties;
 import com.manish.consistency.dto.FactResponse;
-import com.manish.consistency.model.FactCategory;
-import com.manish.consistency.model.FactSource;
-import com.manish.consistency.model.FactStatus;
-import com.manish.consistency.model.FactValueType;
+import com.manish.consistency.model.fact.FactCategory;
+import com.manish.consistency.model.fact.FactSource;
+import com.manish.consistency.model.fact.FactStatus;
+import com.manish.consistency.model.fact.FactValueType;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 

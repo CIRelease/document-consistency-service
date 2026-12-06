@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.io.InputStream;
 
-import com.manish.consistency.support.IntegrationTest;
-import com.manish.consistency.support.TestFiles;
+import com.manish.consistency.IntegrationTest;
+import com.manish.consistency.service.document.TestFiles;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpSession;

@@ -1,6 +1,6 @@
 package com.manish.consistency.dto;
 
-import com.manish.consistency.model.Fact;
+import com.manish.consistency.model.fact.Fact;
 
 /**
  * One side of a conflict: the fact and the document it comes from.

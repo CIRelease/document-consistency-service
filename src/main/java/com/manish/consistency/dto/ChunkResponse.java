@@ -1,7 +1,7 @@
 package com.manish.consistency.dto;
 
-import com.manish.consistency.model.DocumentChunk;
-import com.manish.consistency.model.LocationType;
+import com.manish.consistency.model.document.DocumentChunk;
+import com.manish.consistency.model.document.LocationType;
 
 /**
  * A chunk of a document's text with its location.

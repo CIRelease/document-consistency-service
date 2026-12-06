@@ -2,9 +2,9 @@ package com.manish.consistency.dto;
 
 import java.time.Instant;
 
-import com.manish.consistency.model.Document;
-import com.manish.consistency.model.DocumentStatus;
-import com.manish.consistency.model.FileFormat;
+import com.manish.consistency.model.document.Document;
+import com.manish.consistency.model.document.DocumentStatus;
+import com.manish.consistency.model.document.FileFormat;
 
 /**
  * A document as shown to API clients and pages. {@code failureReason} is set only when the status is FAILED.
