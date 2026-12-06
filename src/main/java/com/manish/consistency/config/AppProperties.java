@@ -41,11 +41,11 @@ public record AppProperties(@DefaultValue Storage storage, @DefaultValue Llm llm
 			@DefaultValue("10") int judgeBatchSize,
 			@DefaultValue("300") int maxJudgedPairs,
 			@DefaultValue("4096") int judgeMaxTokens,
-			@DefaultValue("0.70") double autoDismissMinConfidence) {
+			@DefaultValue("0.90") double autoDismissMinConfidence) {
 
 		/** The default settings (for tests that build properties by hand). */
 		public static Detection defaults() {
-			return new Detection(0.30, 50, 5, 0.05, 50, 0.10, 5, 10, 300, 4096, 0.70);
+			return new Detection(0.30, 50, 5, 0.05, 50, 0.10, 5, 10, 300, 4096, 0.90);
 		}
 	}
 

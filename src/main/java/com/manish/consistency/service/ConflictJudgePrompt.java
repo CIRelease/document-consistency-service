@@ -30,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class ConflictJudgePrompt {
 
-	public static final String VERSION = "conflict-judge-v1";
+	public static final String VERSION = "conflict-judge-v2";
 
 	static final String SYSTEM_PROMPT_RESOURCE = "prompts/conflict-judge-system.txt";
 

@@ -110,4 +110,4 @@ consistency:
     judge-max-tokens: 4096
     # NOT_A_CONFLICT verdicts at or above this confidence are dismissed automatically; below it they stay open.
     # Confidence is the model's own estimate, not a calibrated probability: this is a starting point.
-    auto-dismiss-min-confidence: 0.70
+    auto-dismiss-min-confidence: 0.90

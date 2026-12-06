@@ -289,7 +289,14 @@ are read from the value as written. Everything else goes to the judge.
 ### Judge (LLM)
 
 - **Batches.** Pairs are sent in batches of 10 with a generic prompt (`src/main/resources/prompts/conflict-judge-system.txt`,
-  version `conflict-judge-v1`), through the same masking → cache → API chain, as structured output.
+  version `conflict-judge-v2`), through the same masking → cache → API chain, as structured output.
+- **How it is told to judge.**
+  - NOT_A_CONFLICT only when the facts clearly concern different things. If it is unsure whether they are about
+    the same thing, it answers AMBIGUOUS, so a person reviews the pair.
+  - Scope wording that differs only in phrasing describes the same thing.
+  - Different caps or rates for the same item conflict, even if one is worded "up to".
+  - A figure in body text that differs from the figure for the same item in a summary table or appendix of the
+    same document is a contradiction.
 - **What it sees.** For each pair, both facts:
   - document filename, location, entity, attribute and qualifier;
   - value as written, type and normalised value (bounds shown as ≤ / ≥);
@@ -323,10 +330,13 @@ Every pair that reaches the judge is stored in `conflict`. Each row holds:
 
 A unique key on the pair (in either order) prevents duplicates.
 
-- **NOT_A_CONFLICT with confidence ≥ 0.70** is AUTO_DISMISSED: visible (collapsed on the page), re-openable, and not
+- **NOT_A_CONFLICT with confidence ≥ 0.90** is AUTO_DISMISSED: visible (collapsed on the page), re-openable, and not
   blocking acceptance. Everything else is OPEN.
-- **Confidence is the model's own estimate, not a calibrated probability.** The 0.70 threshold
+- **Confidence is the model's own estimate, not a calibrated probability.** The 0.90 threshold
   (`consistency.detection.auto-dismiss-min-confidence`) is a configurable starting point, not a measured error rate.
+  It was raised from 0.70 after a live run. In that run the judge dismissed a planted contradiction (two different
+  daily caps for the same allowance) at 0.85, because the two scope phrasings "may differ". A wrong dismissal hides
+  a contradiction, while a wrong OPEN only costs the analyst a click, so the threshold leans towards OPEN.
 
 The audit log records CONFLICTS_DETECTED with counts only:
 - candidates;

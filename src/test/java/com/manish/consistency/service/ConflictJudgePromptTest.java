@@ -41,6 +41,36 @@ class ConflictJudgePromptTest {
 	}
 
 	@Test
+	void systemPromptStatesTheV2JudgingRules() {
+		String text = prompt.systemPrompt().replaceAll("\\s+", " ");
+
+		assertThat(ConflictJudgePrompt.VERSION).isEqualTo("conflict-judge-v2");
+		assertThat(text)
+				// NOT_A_CONFLICT only when clearly different; unsure means AMBIGUOUS.
+				.contains("NOT_A_CONFLICT: only when the facts clearly concern different things")
+				.contains("If you are unsure whether the two facts are about the same thing, answer AMBIGUOUS, never "
+						+ "NOT_A_CONFLICT")
+				// Wording that differs only in phrasing is the same scope.
+				.contains("differs only in phrasing describes the same thing")
+				// Different caps conflict even when one is worded "up to".
+				.contains("Different caps, limits or rates for the same item conflict, even if one of them is worded "
+						+ "\"up to\"")
+				// Body text against a summary table or appendix of the same document.
+				.contains("a figure in the body text that differs from the figure for the same item in a summary "
+						+ "table, schedule or appendix is a CONTRADICTION")
+				// The v1 escape hatch that let a cap "satisfy" a different cap is gone.
+				.doesNotContain("one is a bound the other satisfies");
+	}
+
+	@Test
+	void exampleVerdictsFollowTheRules() {
+		String example = prompt.systemPrompt().substring(prompt.systemPrompt().indexOf("Output:"));
+
+		assertThat(example).contains("\"pairId\":2,\"category\":\"CONTRADICTION\"",
+				"\"pairId\":3,\"category\":\"NOT_A_CONFLICT\"");
+	}
+
+	@Test
 	void userPromptCarriesBothFactsButNoDatabaseIds() {
 		CandidatePair pair = new CandidatePair(
 				fact(4711, "Board approval", "threshold", null, "up to £1m", FactValueType.MONEY),
