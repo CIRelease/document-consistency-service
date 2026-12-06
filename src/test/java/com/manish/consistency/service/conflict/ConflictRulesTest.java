@@ -5,6 +5,9 @@ import static com.manish.consistency.service.conflict.Snapshots.current;
 import static com.manish.consistency.service.conflict.Snapshots.fact;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Arrays;
+import java.util.List;
+
 import com.manish.consistency.model.fact.FactSource;
 import com.manish.consistency.model.fact.FactValueType;
 import com.manish.consistency.service.conflict.ConflictRules.SkipReason;
@@ -13,15 +16,101 @@ import org.junit.jupiter.api.Test;
 class ConflictRulesTest {
 
 	@Test
-	void differentQualifiersAreDifferentFacts() {
+	void differentDatedPeriodsAreDifferentFacts() {
 		assertThat(ConflictRules.skip(
 				fact(1, "Example Ltd", "revenue", "FY2025", "£12.1m", FactValueType.MONEY),
 				current(2, "Example Ltd", "revenue", "FY2026", "£14.0m", FactValueType.MONEY)))
 				.contains(SkipReason.QUALIFIER);
 		assertThat(ConflictRules.skip(
-				fact(1, "Mileage", "rate", "first 10,000 miles", "45p per mile", FactValueType.MONEY),
-				fact(2, "Mileage", "rate", "thereafter", "25p per mile", FactValueType.MONEY)))
+				fact(1, "Headcount", "Derby", "Sep-25", "120", FactValueType.NUMBER),
+				current(2, "Headcount", "Derby", "as at 31 Dec 2025", "118", FactValueType.NUMBER)))
 				.contains(SkipReason.QUALIFIER);
+	}
+
+	@Test
+	void qualifiersWithoutADateAreLeftToTheJudge() {
+		// The judge can tell "first 10,000 miles" and "thereafter" apart; code cannot tell them from a contradiction.
+		assertThat(ConflictRules.skip(
+				fact(1, "Mileage", "rate", "first 10,000 miles", "45p per mile", FactValueType.MONEY),
+				fact(2, "Mileage", "rate", "thereafter", "25p per mile", FactValueType.MONEY))).isEmpty();
+		assertThat(ConflictRules.skip(
+				fact(1, "Annual leave", "entitlement", "from 1 April 2026", "27 days", FactValueType.DURATION),
+				current(2, "Paid holiday", "entitlement", "each holiday year", "25 days", FactValueType.DURATION)))
+				.isEmpty();
+	}
+
+	@Test
+	void anEffectiveFromDateIsNotAPeriod() {
+		// A value that applies from a date may replace one stated for an earlier period.
+		assertThat(ConflictRules.skip(
+				fact(1, "Annual leave", "entitlement", "with effect from 1 April 2026", "27 days",
+						FactValueType.DURATION),
+				current(2, "Annual leave", "entitlement", "FY2025", "25 days", FactValueType.DURATION))).isEmpty();
+	}
+
+	@Test
+	void twoCellsWithDifferentColumnHeadersAreDifferentFacts() {
+		assertThat(ConflictRules.skip(
+				cell(1, "Aged creditors", "Water Services Ltd", "30–60 days", "12000", FactValueType.NUMBER),
+				Snapshots.fact(2, Snapshots.OTHER_DOCUMENT, FactSource.SPREADSHEET, "Suppliers", "Water Services Ltd",
+						"Payment terms (days)", "60", FactValueType.NUMBER)))
+				.contains(SkipReason.QUALIFIER);
+	}
+
+	@Test
+	void datedPeriodsAreRecognised() {
+		assertThat(List.of("FY2025", "FY26", "fy 2025/26", "Sep-25", "Sept '25", "as at 31 March 2026", "2025"))
+				.allMatch(ConflictRules::datedPeriod);
+		assertThat(Arrays.asList("each holiday year", "per day", "first 10,000 miles", "from 1 April 2026",
+				"2026 onwards", "Payment terms (days)", "market 25", "octane 95", null))
+				.noneMatch(ConflictRules::datedPeriod);
+	}
+
+	@Test
+	void theSameSentenceInAnotherDocumentIsDismissed() {
+		FactSnapshot repeated = Snapshots.withQuote(
+				fact(1, "Meal allowance", "daily maximum", null, "£35 per day", FactValueType.MONEY),
+				"The daily meal allowance is £35 per day.");
+		FactSnapshot original = Snapshots.withQuote(
+				current(2, "Subsistence", "meal limit", null, "£35", FactValueType.MONEY),
+				"  the DAILY meal allowance is £35 per day  ");
+
+		assertThat(ConflictRules.skip(repeated, original)).contains(SkipReason.SAME_SENTENCE);
+	}
+
+	@Test
+	void twoFactsFromOneSentenceAreDismissed() {
+		String sentence = "Mileage is paid at 45p per mile for the first 10,000 miles, then 25p per mile.";
+		FactSnapshot first = Snapshots.withQuote(
+				fact(1, "Mileage", "rate", "first 10,000 miles", "45p per mile", FactValueType.MONEY), sentence);
+		FactSnapshot then = Snapshots.withQuote(
+				fact(2, "Mileage", "rate", "after 10,000 miles", "25p per mile", FactValueType.MONEY), sentence);
+
+		assertThat(ConflictRules.skip(first, then)).contains(SkipReason.SAME_SENTENCE);
+	}
+
+	@Test
+	void differentQuotesWithIdenticalValuesGoThroughTheNormalRules() {
+		FactSnapshot handbook = Snapshots.withQuote(
+				fact(1, "Meal allowance", "daily maximum", null, "£35 per day", FactValueType.MONEY),
+				"Meals are reimbursed up to £35 per day.");
+		FactSnapshot memo = Snapshots.withQuote(
+				current(2, "Meal allowance", "daily maximum", null, "£35 per day", FactValueType.MONEY),
+				"The meal allowance remains £35 per day.");
+		FactSnapshot changed = Snapshots.withQuote(
+				current(3, "Meal allowance", "daily maximum", null, "£40 per day", FactValueType.MONEY),
+				"The meal allowance rises to £40 per day.");
+
+		assertThat(ConflictRules.skip(handbook, memo)).contains(SkipReason.SAME_VALUE);
+		assertThat(ConflictRules.skip(handbook, changed)).isEmpty();
+	}
+
+	@Test
+	void sentencesAreFoldedButNeverTruncated() {
+		assertThat(ConflictRules.foldSentence("  Café: £35 — per day!  ")).isEqualTo("cafe 35 per day");
+		String longSentence = "word ".repeat(200);
+		assertThat(ConflictRules.sameSentence(longSentence + "one.", longSentence + "two.")).isFalse();
+		assertThat(ConflictRules.sameSentence("—", "...")).isFalse();
 	}
 
 	@Test
@@ -75,11 +164,22 @@ class ConflictRulesTest {
 	}
 
 	@Test
-	void differentValueTypesAreNotComparable() {
+	void twoParsedValuesOfDifferentTypesAreNotComparable() {
+		assertThat(ConflictRules.skip(
+				fact(1, "Price increase", "cap", null, "£50", FactValueType.MONEY),
+				current(2, "Price increase", "cap", null, "5%", FactValueType.PERCENT)))
+				.contains(SkipReason.VALUE_TYPE);
+	}
+
+	@Test
+	void aValueKeptAsTextIsLeftToTheJudge() {
+		// "£30 to £35 per day" and "27 days plus bank holidays" do not parse, which says nothing about comparability.
 		assertThat(ConflictRules.skip(
 				fact(1, "Meal allowance", "rate", null, "£30 per day", FactValueType.MONEY),
-				fact(2, "Meal allowance", "rate", null, "£30 to £35 per day", FactValueType.MONEY)))
-				.contains(SkipReason.VALUE_TYPE);
+				fact(2, "Meal allowance", "rate", null, "£30 to £35 per day", FactValueType.MONEY))).isEmpty();
+		assertThat(ConflictRules.skip(
+				fact(1, "Annual leave", "entitlement", null, "27 days plus bank holidays", FactValueType.DURATION),
+				current(2, "Annual leave", "entitlement", null, "25 days", FactValueType.DURATION))).isEmpty();
 	}
 
 	@Test

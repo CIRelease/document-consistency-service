@@ -254,6 +254,12 @@ and "Meal allowance (more than 5 hours away) | rate" contradict each other with 
   Category is not used: it is the least reliable field, so it is for display only.
 - **Score.** The Dice coefficient of the two term sets (twice the shared terms over the total). Pairs need
   **≥ 0.30**. The meal allowance pair above scores 4/11 = 0.36.
+- **Attribute path (cross-document prose facts).** A pair below 0.30 is still a candidate when the two attributes
+  share an informative term. The attribute says what is stated, while the entity is often worded differently across
+  documents: "paid holiday | full-time entitlement" and "standard annual leave | annual leave entitlement" share
+  only "entitlement" (Dice 2/9 = 0.22). Such pairs rank below the others, so they only fill free slots. Not used
+  within a document or for spreadsheet cells, whose "attribute" is a row label (often a name, such as a
+  supplier's), where a shared word says little.
 - **Common terms are ignored.** A term found in more than 5% of the comparison pool **and** in at least 50 facts is
   not evidence that two facts are about the same thing (sheet names, the organisation's own name). Without this,
   "Debtors | Acme Ltd" and "Debtors | Beta Ltd" would look alike. The floor of 50 keeps small workspaces from losing
@@ -280,8 +286,9 @@ A pair is skipped, with the reason counted in the audit log, when:
 | Rule          | Example                                                                                   |
 |---------------|-------------------------------------------------------------------------------------------|
 | Same sheet    | Two cells of one spreadsheet sheet: the extractor never gives two cells the same attribute and qualifier |
-| Value type    | MONEY against TEXT                                                                        |
-| Qualifier     | Both have one and they differ: FY2025 against FY2026, "first 10,000 miles" against "thereafter" |
+| Same sentence | Both quotes are the same sentence once case, whitespace and punctuation are ignored: a sentence repeated in another document, or two facts taken from one sentence, cannot contradict each other |
+| Value type    | Both values were parsed, into different types: MONEY against PERCENT. A TEXT value (one that did not parse, such as "£30 to £35" or "27 days plus bank holidays") goes to the judge |
+| Qualifier     | Both name a dated period or as-at date, and they differ: FY2025 against FY2026, Sep-25 against "as at 31 Dec 2025". A qualifier without a date ("first 10,000 miles", "each holiday year") or one saying when a value takes effect ("from 1 April 2026") goes to the judge. Two spreadsheet cells with different column headers are always skipped, since the header is part of what each cell is |
 | Currency      | £100 against €117                                                                         |
 | Rate basis    | Both are rates with different bases: £35 per day against £120 per night. An amount with no basis is still compared, like an amount with no currency |
 | Same value    | £12.1m against £12.10m: they agree                                                        |
@@ -289,6 +296,12 @@ A pair is skipped, with the reason counted in the audit log, when:
 "Same value" also requires the **same bound**. "Up to £1m" and "above £1m" have the same number but opposite
 meanings, so they go to the judge. Bounds ("up to", "within", "at least", "above", "below", "exceeding", ≤, >, …)
 are read from the value as written. Everything else goes to the judge.
+
+`DETECTION_REPORT=1 ./gradlew test --tests '*DetectionCountsReportTest'` measures candidates, rule skips and judged
+pairs over the local `samples/` folder. It uploads each document in filename order and accepts it, so each is
+compared with the earlier ones. Fact extraction replies are replayed from `llm-cache/` with no API call, and the
+judge is scripted. A document with no cached replies has only its spreadsheet facts. It writes
+`build/detection-counts-report.txt`, and is skipped without the variable or either folder.
 
 ### Judge (LLM)
 
@@ -464,12 +477,19 @@ A rejected file can be uploaded again.
   action reports the change and the page shows the current state again.
 - **Cells within the same sheet are not compared with each other.** There are no arithmetic checks (a total that
   does not add up) and no consistency checks between rows of one sheet. Different sheets of a workbook are compared.
-- **Some pairs are not compared at all:** different value types (a range such as "£30 to £35", stored as TEXT, is
-  never compared with £30), different currencies (no exchange rates) and different rate bases (per day against per
-  night). An amount whose basis is not stated is compared with a rate, so "£35" against "£35 per day" counts as
-  agreement.
-- Candidate lookup relies on shared words. Two facts that describe the same thing in entirely different words
-  ("headcount" and "number of employees") are not compared.
+- **Some pairs are not compared at all:** two parsed values of different types (money against a percentage),
+  different currencies (no exchange rates) and different rate bases (per day against per night). An amount whose
+  basis is not stated is compared with a rate, so "£35" against "£35 per day" counts as agreement. Two facts quoting
+  the same sentence are never compared; the check is exact after folding case, whitespace and punctuation, so two
+  facts from overlapping parts of one sentence still go to the judge.
+- **Synonyms are still not matched in general.** Candidate lookup relies on shared words. The attribute path covers
+  the common case of a synonym in the entity with a shared word in the attribute ("paid holiday | full-time
+  entitlement" and "annual leave | entitlement"). Two facts that describe the same thing in entirely different
+  words ("headcount" and "number of employees") are still not compared. In a large workspace a pair sharing only
+  one word can also miss the 50-fact shortlist.
+- Treating TEXT values and undated qualifiers as comparable sends more pairs to the judge. On the sample documents
+  available offline this raised the judged pairs from 34 to 49, mostly within the handbook. The judge decides those
+  pairs.
 - Within a document, words repeated across many of its facts are ignored. Two facts about a subject the document
   covers at length, with nothing else in common, are therefore not compared. For example, if "annual leave" is the
   entity of many facts, "annual leave | entitlement" and "annual leave | days per year" are not compared. Pairs that

@@ -39,7 +39,16 @@ final class Snapshots {
 	static FactSnapshot fact(long id, long documentId, FactSource source, String entity, String attribute,
 			String qualifier, String valueText, FactValueType type) {
 		FactValue value = ValueNormaliser.normalise(valueText, type);
+		// The id keeps every fact's quote distinct, so only tests that mean to share a sentence do.
 		return new FactSnapshot(id, documentId, "doc-" + documentId + ".docx", source, "Body · ¶1", entity, attribute,
-				qualifier, value, entity + " " + attribute + " is " + valueText + ".", FactTerms.of(entity, attribute));
+				qualifier, value, "Clause " + id + ": " + entity + " " + attribute + " is " + valueText + ".",
+				FactTerms.of(entity, attribute));
+	}
+
+	/** The same fact quoting a different sentence. */
+	static FactSnapshot withQuote(FactSnapshot fact, String quote) {
+		return new FactSnapshot(fact.id(), fact.documentId(), fact.documentFilename(), fact.source(),
+				fact.locationLabel(), fact.entity(), fact.attribute(), fact.qualifier(), fact.value(), quote,
+				fact.terms());
 	}
 }

@@ -49,6 +49,13 @@ public final class FactTerms {
 		return terms;
 	}
 
+	/** The distinct terms of one text (an attribute alone), sorted. */
+	public static Set<String> of(String text) {
+		Set<String> terms = new TreeSet<>();
+		add(terms, text);
+		return terms;
+	}
+
 	/**
 	 * Dice coefficient of two term sets: twice the shared terms over the total, from 0 (nothing shared) to 1 (the
 	 * same terms). 0 when either set is empty.

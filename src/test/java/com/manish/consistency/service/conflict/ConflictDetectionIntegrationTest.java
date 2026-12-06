@@ -208,6 +208,39 @@ class ConflictDetectionIntegrationTest {
 		});
 	}
 
+	/**
+	 * A change announced with a synonym, a value with trailing words and an effective date: the attributes share a
+	 * term, the TEXT value and the effective-from qualifier rule nothing out, so the judge sees the pair.
+	 */
+	@Test
+	void synonymEntitlementWithAnEffectiveDateReachesTheJudge() {
+		String existingQuote = "Full-time staff receive 20 days of paid holiday in each holiday year.";
+		String newQuote = "From 1 January 2027 standard annual leave rises to 22 days plus public holidays.";
+		Fact[] facts = {
+				new Fact(existingQuote, "paid holiday", "full-time entitlement", "each holiday year", "20 days",
+						"DURATION"),
+				new Fact(newQuote, "standard annual leave", "annual leave entitlement", "from 1 January 2027",
+						"22 days plus public holidays", "DURATION") };
+		llm.respondWith(request -> FakeLlmClient.isJudge(request)
+				? FakeLlmClient.verdicts(request, "CONTRADICTION", 0.9, RATIONALE)
+				: facts(request, facts));
+
+		long existing = upload("holiday-policy.docx", existingQuote);
+		makeCurrent(existing);
+		long id = upload("leave-memo.docx", newQuote);
+
+		assertThat(conflictService.listForDocument(id))
+				.filteredOn(conflict -> conflict.otherFact().documentId() == existing)
+				.singleElement().satisfies(conflict -> {
+					assertThat(conflict.scope()).isEqualTo(ConflictScope.CROSS_DOCUMENT);
+					assertThat(conflict.detectionMethod()).isEqualTo(DetectionMethod.LLM_JUDGE);
+					assertThat(conflict.fact().fact().valueText()).isEqualTo("22 days plus public holidays");
+					assertThat(conflict.otherFact().fact().valueText()).isEqualTo("20 days");
+				});
+		assertThat(llm.requests()).filteredOn(FakeLlmClient::isJudge)
+				.anySatisfy(request -> assertThat(request.userPrompt()).contains(existingQuote, newQuote));
+	}
+
 	@Test
 	void documentWithoutCandidatesStillNeedsReview() {
 		llm.respondWith(request -> facts(request,

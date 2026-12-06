@@ -74,8 +74,10 @@ class ConflictJudgePromptTest {
 	@Test
 	void userPromptCarriesBothFactsButNoDatabaseIds() {
 		CandidatePair pair = new CandidatePair(
-				fact(4711, "Board approval", "threshold", null, "up to £1m", FactValueType.MONEY),
-				current(8822, "Board approval", "threshold", "FY2026", "above £1m", FactValueType.MONEY),
+				Snapshots.withQuote(fact(4711, "Board approval", "threshold", null, "up to £1m", FactValueType.MONEY),
+						"Board approval threshold is up to £1m."),
+				Snapshots.withQuote(current(8822, "Board approval", "threshold", "FY2026", "above £1m",
+						FactValueType.MONEY), "Board approval threshold is above £1m."),
 				ConflictScope.CROSS_DOCUMENT, 1.0);
 
 		String user = prompt.userPrompt(List.of(pair));

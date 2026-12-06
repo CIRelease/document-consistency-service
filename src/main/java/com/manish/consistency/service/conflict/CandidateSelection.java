@@ -14,12 +14,14 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.manish.consistency.model.conflict.ConflictScope;
+import com.manish.consistency.model.fact.FactSource;
 import com.manish.consistency.service.conflict.ConflictRules.SkipReason;
 
 /**
  * Turns shortlisted facts into the pairs the judge should see: scores each pair by content-word similarity
  * (common terms ignored: those common in the workspace for every pair, and also those common in the document for
- * within-document pairs), drops pairs below the threshold, applies {@link ConflictRules}, and only then keeps the
+ * within-document pairs), drops pairs below the threshold (a cross-document pair of prose facts below it is kept if
+ * the two attributes share an informative term), applies {@link ConflictRules}, and only then keeps the
  * best few per fact. Applying the rules before the cap matters: otherwise pairs the rules would skip (the same
  * spreadsheet row in other months) could fill every slot and hide a real conflict. Pure logic.
  */
@@ -29,7 +31,8 @@ final class CandidateSelection {
 	}
 
 	/**
-	 * @param candidates   pairs at or above the similarity threshold, before the rules (distinct pairs)
+	 * @param candidates   pairs at or above the similarity threshold, or cross-document pairs sharing an informative
+	 *                     attribute term, before the rules (distinct pairs)
 	 * @param skipped      distinct pairs skipped by a rule, by reason
 	 * @param pairs        the pairs to judge, highest similarity first
 	 */
@@ -94,6 +97,7 @@ final class CandidateSelection {
 		withinCommon.addAll(documentCommonTerms);
 		Map<Long, Set<String>> crossTerms = new HashMap<>();
 		Map<Long, Set<String>> withinTerms = new HashMap<>();
+		Map<Long, Set<String>> attributeTerms = new HashMap<>();
 		Map<String, Optional<SkipReason>> evaluated = new HashMap<>();
 		Map<SkipReason, Integer> skipped = new EnumMap<>(SkipReason.class);
 		Map<String, CandidatePair> selected = new LinkedHashMap<>();
@@ -113,7 +117,8 @@ final class CandidateSelection {
 				Set<String> factTerms = cache.computeIfAbsent(fact.id(), id -> informative(fact.terms(), ignored));
 				Set<String> otherTerms = cache.computeIfAbsent(otherId, id -> informative(other.terms(), ignored));
 				double similarity = FactTerms.similarity(factTerms, otherTerms);
-				if (similarity < minSimilarity) {
+				if (similarity < minSimilarity && (within
+						|| !sharesAttributeTerm(fact, other, commonTerms, attributeTerms))) {
 					continue;
 				}
 				String key = CandidatePair.key(fact.id(), otherId);
@@ -139,6 +144,24 @@ final class CandidateSelection {
 						.thenComparingLong(p -> p.other().id()))
 				.toList();
 		return new Result(evaluated.size(), skipped, pairs);
+	}
+
+	/**
+	 * Whether two prose facts' attributes share a term that is not common in the workspace. The attribute says what
+	 * is stated, while the entity is often worded differently across documents ("paid holiday | full-time
+	 * entitlement" and "annual leave | entitlement"). Not for spreadsheet cells, whose "attribute" is a row label
+	 * (often a name such as a supplier's), so a shared word there says little.
+	 */
+	private static boolean sharesAttributeTerm(FactSnapshot fact, FactSnapshot other, Set<String> commonTerms,
+			Map<Long, Set<String>> cache) {
+		if (fact.source() == FactSource.SPREADSHEET || other.source() == FactSource.SPREADSHEET) {
+			return false;
+		}
+		Set<String> factTerms = cache.computeIfAbsent(fact.id(),
+				id -> informative(FactTerms.of(fact.attribute()), commonTerms));
+		Set<String> otherTerms = cache.computeIfAbsent(other.id(),
+				id -> informative(FactTerms.of(other.attribute()), commonTerms));
+		return factTerms.stream().anyMatch(otherTerms::contains);
 	}
 
 	/** A within-document pair is stored with the lower id first, so it reads the same from either side. */
