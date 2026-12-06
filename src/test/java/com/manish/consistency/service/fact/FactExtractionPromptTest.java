@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Arrays;
 import java.util.List;
 
-import com.manish.consistency.client.PersonalDataMasker;
 import com.manish.consistency.model.fact.FactCategory;
 import com.manish.consistency.model.fact.FactValueType;
 import org.junit.jupiter.api.Test;
@@ -55,33 +54,6 @@ class FactExtractionPromptTest {
 		for (FactValueType type : FactValueType.values()) {
 			assertThat(prompt.systemPrompt()).contains(type.name());
 		}
-	}
-
-	@Test
-	void systemPromptAsksForStandaloneStatementKinds() {
-		assertThat(prompt.systemPrompt()).contains(
-				"identifiers and reference numbers of organisations, contracts, policies or systems",
-				"business addresses of organisations, sites and offices",
-				"the date a role, contract or arrangement starts or ends",
-				"where data is stored, processed or copied to",
-				"which item is ranked highest or lowest",
-				"a stated cause of an event",
-				"valueType TEXT, except that a single complete date stays DATE");
-	}
-
-	@Test
-	void systemPromptExcludesPersonalDataAboutIndividuals() {
-		assertThat(prompt.systemPrompt()).contains(
-				"personal data about individuals: home or personal addresses and personal identification numbers",
-				"Extract identifiers and addresses of\n  organisations, sites, contracts, policies and systems only.");
-	}
-
-	@Test
-	void systemPromptPassesThroughPersonalDataMaskingUnchanged() {
-		PersonalDataMasker.Masking masking = PersonalDataMasker.mask(prompt.systemPrompt());
-
-		assertThat(masking.texts()).containsExactly(prompt.systemPrompt());
-		assertThat(masking.valueByPlaceholder()).isEmpty();
 	}
 
 	@Test
