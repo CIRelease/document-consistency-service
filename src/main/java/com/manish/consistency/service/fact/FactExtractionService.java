@@ -113,8 +113,9 @@ public class FactExtractionService {
 			LlmFactExtractor.Result llmResult = llmFactExtractor.extract(documentId, target.chunks());
 			transaction.executeWithoutResult(status -> store(documentId, spreadsheetFacts, llmResult));
 			log.info("Document {} facts extracted: {} facts ({} LLM, {} spreadsheet, {} dropped) from {} batches "
-					+ "in {} ms", documentId, spreadsheetFacts.size() + llmResult.facts().size(),
-					llmResult.facts().size(), spreadsheetFacts.size(), llmResult.dropped(), llmResult.batches(),
+					+ "({} split after a truncated reply) in {} ms", documentId,
+					spreadsheetFacts.size() + llmResult.facts().size(), llmResult.facts().size(),
+					spreadsheetFacts.size(), llmResult.dropped(), llmResult.batches(), llmResult.splits(),
 					(System.nanoTime() - started) / 1_000_000);
 			return true;
 		}
@@ -193,6 +194,7 @@ public class FactExtractionService {
 		payload.put("spreadsheetFacts", spreadsheetFacts.size());
 		payload.put("droppedFacts", llmResult.dropped());
 		payload.put("batches", llmResult.batches());
+		payload.put("batchSplits", llmResult.splits());
 		payload.put("inputTokens", llmResult.inputTokens());
 		payload.put("outputTokens", llmResult.outputTokens());
 		payload.put("cacheHits", llmResult.cacheHits());

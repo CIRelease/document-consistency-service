@@ -17,6 +17,7 @@ import com.anthropic.models.messages.OutputConfig;
 import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.TextBlock;
 import com.manish.consistency.exception.LlmCallException;
+import com.manish.consistency.exception.LlmTruncatedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.type.TypeReference;
@@ -113,7 +114,7 @@ public class AnthropicLlmClient implements LlmClient, AutoCloseable {
 		if (message.stopReason().filter(StopReason.MAX_TOKENS::equals).isPresent()) {
 			log.warn("LLM reply truncated at maxTokens={}: model={} promptVersion={}", request.maxTokens(), model,
 					request.promptVersion());
-			throw new LlmCallException("The reply was truncated at " + request.maxTokens() + " output tokens");
+			throw new LlmTruncatedException(request.maxTokens());
 		}
 		String text = message.content().stream()
 				.flatMap(block -> block.text().stream())

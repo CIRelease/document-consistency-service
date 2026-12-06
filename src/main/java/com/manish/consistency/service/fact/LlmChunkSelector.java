@@ -28,7 +28,7 @@ public class LlmChunkSelector {
 
 	/** Opening or closing chunk tags inside document text, which could otherwise end a chunk early. */
 	private static final Pattern CHUNK_TAG = Pattern.compile("(?i)<(/?chunk)");
-	private static final String SEPARATOR = "\n";
+	private static final String SEPARATOR = LlmBatch.SEPARATOR;
 
 	private final int batchMaxChars;
 
@@ -76,7 +76,7 @@ public class LlmChunkSelector {
 				current = new BatchBuilder();
 				tagged = tag(1, chunk.locationLabel(), filtered.text());
 			}
-			current.add(chunk.id(), tagged, filtered.text().length());
+			current.add(new LlmBatch.Entry(chunk.id(), chunk.locationLabel(), filtered.text()), tagged.length());
 		}
 		if (!current.isEmpty()) {
 			batches.add(current.build());
@@ -106,33 +106,32 @@ public class LlmChunkSelector {
 
 	private static final class BatchBuilder {
 
-		private final List<Long> ids = new ArrayList<>();
-		private final StringBuilder text = new StringBuilder();
-		private int chunkChars;
+		private final List<LlmBatch.Entry> entries = new ArrayList<>();
+		private int length;
 
 		boolean isEmpty() {
-			return ids.isEmpty();
+			return entries.isEmpty();
 		}
 
 		int size() {
-			return ids.size();
+			return entries.size();
 		}
 
+		/** The length of the batch text so far, tags and separators included. */
 		int length() {
-			return text.length();
+			return length;
 		}
 
-		void add(long id, String tagged, int chars) {
-			if (!ids.isEmpty()) {
-				text.append(SEPARATOR);
+		void add(LlmBatch.Entry entry, int taggedLength) {
+			if (!entries.isEmpty()) {
+				length += SEPARATOR.length();
 			}
-			ids.add(id);
-			text.append(tagged);
-			chunkChars += chars;
+			entries.add(entry);
+			length += taggedLength;
 		}
 
 		LlmBatch build() {
-			return new LlmBatch(ids, text.toString(), chunkChars);
+			return new LlmBatch(entries);
 		}
 	}
 }

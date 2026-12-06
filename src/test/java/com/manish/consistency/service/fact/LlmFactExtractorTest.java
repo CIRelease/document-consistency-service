@@ -11,25 +11,30 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.stream.Stream;
 
 import com.manish.consistency.client.CachingLlmClient;
+import com.manish.consistency.client.FakeLlmClient;
+import com.manish.consistency.client.FakeLlmClient.ScriptedFact;
 import com.manish.consistency.client.LlmClient;
 import com.manish.consistency.client.LlmRequest;
 import com.manish.consistency.client.LlmResponse;
 import com.manish.consistency.client.PersonalDataMaskingLlmClient;
 import com.manish.consistency.config.AppProperties;
 import com.manish.consistency.exception.FactExtractionException;
+import com.manish.consistency.exception.LlmCallException;
+import com.manish.consistency.exception.LlmTruncatedException;
 import com.manish.consistency.model.document.LocationType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Batching, checking and the evict-and-retry path, through the real masking and cache decorators over a scripted
- * model. No network.
+ * Batching, checking, the evict-and-retry path (through the real masking and cache decorators over a scripted
+ * model) and splitting a batch whose reply is truncated. No network.
  */
 class LlmFactExtractorTest {
 
@@ -87,7 +92,7 @@ class LlmFactExtractorTest {
 				new LlmChunk(41, LocationType.PARAGRAPH, "Intro · ¶1", "This handbook applies to all staff."),
 				new LlmChunk(42, LocationType.PARAGRAPH, "Results · ¶2", "Revenue was £12.1m in FY2025."));
 		script.add(VALID.replace("\"chunkId\":1", "\"chunkId\":2"));
-		List<String> prompts = new java.util.ArrayList<>();
+		List<String> prompts = new ArrayList<>();
 		LlmClient recording = request -> {
 			prompts.add(request.userPrompt());
 			return scriptedModel.complete(request);
@@ -116,8 +121,92 @@ class LlmFactExtractorTest {
 	}
 
 	@Test
+	void truncatedReplyForALargeBatchSucceedsAfterSplitting() {
+		List<LlmChunk> stored = new ArrayList<>();
+		List<ScriptedFact> scripted = new ArrayList<>();
+		for (int i = 1; i <= 5; i++) {
+			String sentence = "Site " + (char) ('A' + i - 1) + " headcount was " + (100 + i) + " in FY2025.";
+			stored.add(new LlmChunk(10 + i, LocationType.PARAGRAPH, "¶" + i, sentence));
+			scripted.add(new ScriptedFact(sentence, "Site " + (char) ('A' + i - 1), "headcount",
+					String.valueOf(100 + i), "NUMBER"));
+		}
+		FakeLlmClient model = new FakeLlmClient();
+		// Too many facts for the output cap whenever more than two chunks are sent together.
+		model.respondWith(request -> {
+			if (FakeLlmClient.chunkIds(request).size() > 2) {
+				throw new LlmTruncatedException(8192);
+			}
+			return FakeLlmClient.facts(request, scripted);
+		});
+
+		LlmFactExtractor.Result result = extractor(model, true).extract(7, stored);
+
+		// 5 chunks → 2 + 3; the 3 → 1 + 2. Every request tags its own chunks from 1.
+		assertThat(model.requests()).extracting(FakeLlmClient::chunkIds).containsExactly(
+				List.of(1L, 2L, 3L, 4L, 5L), List.of(1L, 2L), List.of(1L, 2L, 3L), List.of(1L), List.of(1L, 2L));
+		assertThat(result.facts()).extracting(found -> found.fact().chunkId())
+				.containsExactly(11L, 12L, 13L, 14L, 15L);
+		assertThat(result.facts()).extracting(found -> found.fact().value().number().intValue())
+				.containsExactly(101, 102, 103, 104, 105);
+		assertThat(result.batches()).isEqualTo(1);
+		assertThat(result.splits()).isEqualTo(2);
+		assertThat(model.evictions()).as("a truncated reply is never cached").isEmpty();
+	}
+
+	@Test
+	void singleChunkWhoseReplyIsStillTruncatedFailsClearly() {
+		List<LlmChunk> stored = List.of(
+				new LlmChunk(21, LocationType.PARAGRAPH, "¶1", "This handbook applies to all staff."),
+				new LlmChunk(22, LocationType.PARAGRAPH, "¶2", "Revenue was £12.1m in FY2025."));
+		FakeLlmClient model = new FakeLlmClient();
+		// The second chunk alone still produces more output than the cap allows.
+		model.respondWith(request -> {
+			if (request.userPrompt().contains("Revenue was £12.1m")) {
+				throw new LlmTruncatedException(8192);
+			}
+			return FakeLlmClient.NO_FACTS;
+		});
+
+		assertThatThrownBy(() -> extractor(model, true).extract(7, stored))
+				.isInstanceOf(FactExtractionException.class)
+				.hasMessage("The LLM reply was truncated at 8192 output tokens for a single chunk, so the batch "
+						+ "cannot be split further.");
+		assertThat(model.requests()).extracting(FakeLlmClient::chunkIds)
+				.containsExactly(List.of(1L, 2L), List.of(1L), List.of(1L));
+	}
+
+	@Test
+	void otherFailedCallsAreNotRetriedBySplitting() {
+		FakeLlmClient model = new FakeLlmClient();
+		model.respondWith(request -> {
+			throw new LlmCallException("LLM call failed with HTTP status 529");
+		});
+
+		assertThatThrownBy(() -> extractor(model, true).extract(7, List.of(
+				new LlmChunk(31, LocationType.PARAGRAPH, "¶1", "First paragraph of text."),
+				new LlmChunk(32, LocationType.PARAGRAPH, "¶2", "Second paragraph of text."))))
+				.isExactlyInstanceOf(LlmCallException.class);
+		assertThat(model.requests()).hasSize(1);
+	}
+
+	@Test
+	void halvesAreTaggedFromOneAndKeepTheirChunkIds() {
+		LlmBatch batch = new LlmBatch(List.of(new LlmBatch.Entry(41, "¶1", "One."), new LlmBatch.Entry(42, "¶2", "Two."),
+				new LlmBatch.Entry(43, "¶3", "Three.")));
+
+		List<LlmBatch> halves = batch.halves();
+
+		assertThat(halves).extracting(LlmBatch::chunkIds).containsExactly(List.of(41L), List.of(42L, 43L));
+		assertThat(halves.get(1).text()).isEqualTo("<chunk id=\"1\" location=\"¶2\">\nTwo.\n</chunk>\n"
+				+ "<chunk id=\"2\" location=\"¶3\">\nThree.\n</chunk>");
+		assertThat(halves.get(1).chunkId(2)).isEqualTo(43);
+		assertThat(batch.toString()).doesNotContain("One.");
+		assertThatThrownBy(() -> halves.get(0).halves()).isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
 	void requestCarriesTheSchemaOnlyWhenStructuredOutputIsOn() {
-		LlmBatch batch = new LlmBatch(List.of(1L), "<chunk id=\"1\" location=\"x\">\nText.\n</chunk>", 5);
+		LlmBatch batch = new LlmBatch(List.of(new LlmBatch.Entry(1, "x", "Text.")));
 
 		LlmRequest structured = extractor(scriptedModel, true).request(batch);
 		LlmRequest plain = extractor(scriptedModel, false).request(batch);

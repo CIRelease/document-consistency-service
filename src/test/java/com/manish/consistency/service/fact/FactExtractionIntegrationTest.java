@@ -11,6 +11,7 @@ import com.manish.consistency.controller.web.AnalystSessionTestSupport;
 import com.manish.consistency.dto.DocumentResponse;
 import com.manish.consistency.dto.FactResponse;
 import com.manish.consistency.exception.LlmCallException;
+import com.manish.consistency.exception.LlmTruncatedException;
 import com.manish.consistency.exception.LlmUnavailableException;
 import com.manish.consistency.model.audit.AuditEvent;
 import com.manish.consistency.model.audit.AuditEventType;
@@ -180,13 +181,61 @@ class FactExtractionIntegrationTest {
 	@Test
 	void failedLlmCallFailsTheDocument() {
 		llm.respondWith(request -> {
-			throw new LlmCallException("The reply was truncated at 8192 output tokens");
+			throw new LlmCallException("LLM call failed with HTTP status 529");
 		});
-		long id = upload("long.docx", TestFiles.docxParagraphs(REVENUE, TestFiles.unique()));
+		long id = upload("overloaded.docx", TestFiles.docxParagraphs(REVENUE, TestFiles.unique()));
 
 		assertThat(documentService.get(id).failureReason())
-				.isEqualTo("Fact extraction failed: The reply was truncated at 8192 output tokens");
+				.isEqualTo("Fact extraction failed: LLM call failed with HTTP status 529");
 		assertThat(llm.evictions()).as("a failed call is never cached, so nothing to evict").isEmpty();
+		assertThat(llm.requests()).as("only a truncated reply makes the batch split").hasSize(1);
+	}
+
+	@Test
+	void truncatedReplyIsRetriedInSmallerBatchesAndTheDocumentCarriesOn() {
+		String unique = TestFiles.unique();
+		List<FakeLlmClient.ScriptedFact> scripted = List.of(
+				new FakeLlmClient.ScriptedFact("North site headcount was 101", "North site", "headcount", "101", "NUMBER"),
+				new FakeLlmClient.ScriptedFact("South site headcount was 102", "South site", "headcount", "102", "NUMBER"),
+				new FakeLlmClient.ScriptedFact("East site headcount was 103", "East site", "headcount", "103", "NUMBER"),
+				new FakeLlmClient.ScriptedFact("West site headcount was 104", "West site", "headcount", "104", "NUMBER"));
+		llm.respondWith(request -> {
+			if (FakeLlmClient.isJudge(request)) {
+				return FakeLlmClient.NO_VERDICTS;
+			}
+			if (FakeLlmClient.chunkIds(request).size() > 1) {
+				throw new LlmTruncatedException(8192);
+			}
+			return FakeLlmClient.facts(request, scripted);
+		});
+		long id = upload("busy.docx", TestFiles.docxParagraphs("North site headcount was 101 (ref " + unique + ").",
+				"South site headcount was 102.", "East site headcount was 103.", "West site headcount was 104."));
+
+		assertThat(documentService.get(id).status()).isEqualTo(DocumentStatus.REVIEW_REQUIRED);
+		assertThat(documentService.listFacts(id)).extracting(FactResponse::locationLabel)
+				.containsExactly("¶1", "¶2", "¶3", "¶4");
+		// 4 chunks → 2 + 2 → 1 + 1 + 1 + 1: seven extraction calls, three splits.
+		assertThat(llm.requests()).filteredOn(request -> !FakeLlmClient.isJudge(request)).hasSize(7);
+		assertThat(auditEventRepository.findByDocumentIdOrderByIdAsc(id))
+				.filteredOn(event -> event.getEventType() == AuditEventType.FACTS_EXTRACTED)
+				.singleElement()
+				.satisfies(event -> assertThat(event.getPayload()).contains("\"batches\": 1", "\"batchSplits\": 3"));
+	}
+
+	@Test
+	void singleChunkWhoseReplyIsStillTruncatedFailsTheDocumentClearly() {
+		llm.respondWith(request -> {
+			throw new LlmTruncatedException(8192);
+		});
+		long id = upload("dense.docx", TestFiles.docxParagraphs(REVENUE + " Reference " + TestFiles.unique() + "."));
+
+		DocumentResponse document = documentService.get(id);
+		assertThat(document.status()).isEqualTo(DocumentStatus.FAILED);
+		assertThat(document.failureReason()).isEqualTo("The LLM reply was truncated at 8192 output tokens for a "
+				+ "single chunk, so the batch cannot be split further.");
+		assertThat(auditEventRepository.findByDocumentIdOrderByIdAsc(id)).extracting(AuditEvent::getEventType)
+				.endsWith(AuditEventType.FACT_EXTRACTION_FAILED);
+		assertThat(llm.requests()).hasSize(1);
 	}
 
 	/** A fact for the first chunk of the request, quoting part of its revenue sentence. */

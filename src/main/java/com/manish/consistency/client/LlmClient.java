@@ -11,7 +11,8 @@ public interface LlmClient {
 
 	/**
 	 * @throws LlmUnavailableException if LLM calls are disabled, or the mode is cache-only and the request is not cached
-	 * @throws LlmCallException        if the call fails, is refused, or the reply is truncated or empty
+	 * @throws LlmCallException        if the call fails, is refused, or the reply is truncated
+	 *                                 ({@link com.manish.consistency.exception.LlmTruncatedException}) or empty
 	 */
 	LlmResponse complete(LlmRequest request);
 

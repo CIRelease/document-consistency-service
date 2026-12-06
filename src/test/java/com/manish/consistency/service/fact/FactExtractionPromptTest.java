@@ -58,9 +58,10 @@ class FactExtractionPromptTest {
 
 	@Test
 	void userPromptWrapsTheBatchInADelimitedBlock() {
-		LlmBatch batch = new LlmBatch(List.of(1L), "<chunk id=\"1\" location=\"Page 1\">\nText.\n</chunk>", 5);
+		LlmBatch batch = new LlmBatch(List.of(new LlmBatch.Entry(1, "Page 1", "Text.")));
 
-		assertThat(prompt.userPrompt(batch)).endsWith("<document_chunks>\n" + batch.text() + "\n</document_chunks>");
+		assertThat(prompt.userPrompt(batch)).endsWith("<document_chunks>\n<chunk id=\"1\" location=\"Page 1\">\nText.\n"
+				+ "</chunk>\n</document_chunks>");
 	}
 
 	private static List<String> strings(JsonNode array) {

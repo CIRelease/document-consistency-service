@@ -308,9 +308,13 @@ decides:** the LLM proposes facts with a verbatim quote, and code checks them, p
 - **Unreadable replies.** A reply that isn't JSON with a `facts` array is evicted from the response cache, so a
   retry can't return the same bad answer, and asked for once more. If it is still unreadable, the document goes
   to FAILED.
-- **Failures.** An unavailable LLM (disabled, or a cache miss in cache-only mode), a failed call or a truncated
-  reply also sends the document to FAILED, with the reason shown on its page. A spreadsheet-only document needs
-  no LLM.
+- **Truncated replies.** A reply cut off at `extraction-max-tokens` (a batch dense with facts) is not used: the
+  batch is split into two halves, each tagged from 1 again, and each half is sent instead, recursively down to a
+  single chunk. Truncated replies are never cached, and the halves' prompts are deterministic, so a re-run is
+  answered from the cache. The INFO line and the FACTS_EXTRACTED audit payload count the splits.
+- **Failures.** An unavailable LLM (disabled, or a cache miss in cache-only mode), a failed call, or a single
+  chunk whose reply is still truncated sends the document to FAILED, with the reason shown on its page. A
+  spreadsheet-only document needs no LLM.
 
 All of a document's facts are stored together, with status PENDING. The audit log records FACTS_EXTRACTED or
 FACT_EXTRACTION_FAILED, with counts only. Facts are listed on the document page ("Show extracted facts", loaded
@@ -543,7 +547,8 @@ A rejected file can be uploaded again.
 - The pages have no CSRF protection, because there is no login yet.
 - Personal-data masking is pattern-based: names, addresses and other identifiers are sent to the LLM unmasked.
   Only UK phone formats are recognised, and NI numbers only in upper case.
-- A batch whose reply would exceed `extraction-max-tokens` fails the document (it is not split and retried).
+- A single chunk whose reply alone exceeds `extraction-max-tokens` fails the document. Splitting a batch costs
+  the truncated call (up to the full output cap) plus the calls for its halves.
 - Durations in days or weeks are not converted to months; partial dates ("March 2026") and hedged values
   ("about £12m") are stored as TEXT. "$" is read as US dollars. Only £, €, $, GBP, EUR and USD are recognised as
   currencies.
