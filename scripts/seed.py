@@ -34,7 +34,7 @@ CONTENT_TYPES = {
 # Held back from --demo, so they can be uploaded during the demo.
 DEMO_HELD_BACK = {2, 6, 7, 9, 13, 20}
 POLL_SECONDS = 3
-TIMEOUT_SECONDS = 300
+TIMEOUT_SECONDS = 900
 PREFIX = re.compile(r"^(\d+)_")
 
 
