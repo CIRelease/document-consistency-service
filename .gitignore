@@ -40,6 +40,9 @@ out/
 data/
 samples/
 llm-cache/
+# The evaluation's answer key quotes the sample documents; put it in eval/ locally (see README, Evaluation).
+eval/ground_truth*.csv
+__pycache__/
 .env
 src/main/resources/application-local.y*ml
 *.log

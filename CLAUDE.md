@@ -45,6 +45,9 @@ com.manish.consistency
     ├── text      text extraction into located chunks (PDF, DOCX, XLSX) and spreadsheet reading
     └── workspace WorkspaceService, analyst names
 ```
+Outside the Java code: `scripts/` holds the seed (`seed.py`, REST API only) and the demo reset (`reset-demo.sh`);
+`eval/` holds the evaluation (`evaluate.py`, REST API only) and the gitignored ground truth. Both are Python 3.9+
+standard library only, with tests run by `python3 -m unittest discover -s scripts` and `-s eval`.
 Package names are singular. Tests mirror main package by package; test helpers live with what they support
 (e.g. FakeLlmClient in client, FakeLlmConfig in config). No util, common, helper, misc or support packages.
 A "workspace" is one organisation's document repository (entity `Workspace`, table `workspace`), to avoid

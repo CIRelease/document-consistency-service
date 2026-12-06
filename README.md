@@ -52,6 +52,103 @@ Alternatively, copy `src/main/resources/application-local.example.yaml` to
 | http://localhost:8080/v3/api-docs         | OpenAPI document      |
 | http://localhost:8080/actuator/health     | Health check          |
 
+## Running the demo
+
+The scripts need Python 3.9 or later, standard library only. They talk to the running app through its REST API.
+
+1. **Reset** (stop the app first; the script refuses to run while it is up):
+   ```bash
+   scripts/reset-demo.sh --yes
+   ```
+   It drops and recreates the dev schema `consistency` (never `consistency_test`) and deletes the stored files in
+   `data/files`. It keeps `llm-cache/`, so replies already paid for are reused. Connection details come from
+   `DB_HOST`, `DB_PORT`, `DB_USERNAME` and `DB_PASSWORD`; the password goes to the mysql client through
+   `MYSQL_PWD` and is never printed.
+2. **Start the app**: `ANTHROPIC_API_KEY=... ./gradlew bootRun`. Alternatively, add
+   `--args='--consistency.llm.mode=cache-only'` to replay only what `llm-cache/` already holds; any request not in
+   the cache then fails its document.
+3. **Seed a baseline**:
+   ```bash
+   python3 scripts/seed.py --demo
+   ```
+   This uploads `samples/` in numeric order, except 02, 06, 07, 09, 13 and 20, which are held back. Files go
+   strictly one at a time:
+   - each upload is polled every 3 s until it needs review (5-minute limit);
+   - every open conflict is resolved as **both valid**, with the note "Baseline import, not reviewed", which keeps
+     both facts CURRENT and decides nothing;
+   - the document is then accepted.
+
+   The script prints one line per file (facts, open and auto-dismissed conflicts, seconds) and never prints
+   document text. It stops with a non-zero exit code at the first failure. A 409 on upload means the workspace was
+   not reset.
+4. **Upload a held-back file** on the Documents page, for example `06_HR_Memo_Annual_Leave_Mar2026.pdf`, a memo
+   changing a policy the handbook states. Its review page shows the conflicts against the seeded repository.
+
+Options: `--base-url` (default `http://localhost:8080`), `--samples` (default `samples`), `--workspace`
+(default 1). Use `--all` instead of `--demo` to upload every file. The analyst header is always `seed`.
+
+## Evaluation
+
+`eval/evaluate.py` measures detection against a ground truth of known conflicts. Nothing under `src/main` reads
+`eval/`.
+
+1. Put the ground truth at `eval/ground_truth.csv`. It is gitignored: it quotes the sample documents, which are not
+   in the repository either. Its columns are `id, category, difficulty, attribute, doc_a, location_a, quote_a,
+   doc_b, location_b, quote_b, reasoning, notes`.
+2. Reset, start the app, then run `python3 scripts/seed.py --all`.
+3. Run `python3 eval/evaluate.py`. It writes `eval/results/evaluation-<date>.md` and prints the headline numbers.
+   Commit these dated reports; they hold only names, locations, ids and counts.
+
+**The report** starts with the run configuration: date, base URL, models, effort, min-similarity, auto-dismiss
+threshold, pairs kept per fact, and the commit (from `git rev-parse`). The configuration is read from
+`application.yaml`, so run-time overrides are not shown. The report then gives:
+- precision and recall, overall and by scope, category and difficulty;
+- the outcome of each "Not a conflict" row (surfaced, auto-dismissed only, or never stored);
+- the system's labels against the ground-truth categories;
+- every missed row, every unmatched detection and every location-only match, by document names and locations
+  only. There are no quotes, values or rationales in the report.
+
+**Two views:**
+- **surfaced:** what the analyst sees, everything but auto-dismissed pairs;
+- **stored:** every stored pair.
+
+**Positive rows** are "Real contradiction" and "Legitimate update", since the analyst must see both.
+- Recall = positive rows found ÷ positive rows.
+- Precision = detections matched to a positive row ÷ (those + detections matched to a "Not a conflict" row +
+  unmatched detections). Detections matched to an "Ambiguous" row are left out.
+
+**Matching.** A detected conflict matches a ground-truth row when both of its facts match the row's two sides, in
+either order. A side matches when the document is the same and either:
+- the **location agrees**: `Page 3` with `p3` (or `p2; p3`, `p3 cl 12.9`), `¶167` with `para167`,
+  `Table 5 · row 2` with `table5 r2` (or a row range), or a spreadsheet row `Sheet!A4:L4` with a cell on that row
+  such as `Sheet!G4`. The app's paragraph and table numbering is the same as the ground truth's. Or:
+- the **quotes overlap**: one contains the other after folding case and punctuation, with at least three words.
+
+A location match counts as **strong** if every number in the ground-truth quote appears in the detected fact (or,
+for a quote without numbers, at least half its words do), and as **location only** otherwise. Each detection goes
+to its best row: the most strong sides, then the earliest row.
+
+**Weaknesses** (repeated at the top of every report):
+- The ground truth is not exhaustive, so precision is a lower bound. Review the unmatched list by hand.
+- A location-only match can pick the wrong fact in a paragraph or spreadsheet row holding several facts; these are
+  listed separately.
+- Rows that need arithmetic or more than two facts (mostly "Inferred") are out of reach of pairwise comparison.
+- Category is ignored when matching. A legitimate update found as a contradiction still counts as found; the label
+  table shows the difference.
+- Results depend on the seed order: each cross-document conflict is found from the later document of its pair.
+
+**Expected cost of a full live run** (`--all` with an empty cache), at the Claude Haiku 5.5 list prices in
+`application.yaml` ($0.10 input / $0.50 output per million tokens, for prompts under 100K tokens):
+- **Fact extraction:** about 99 batches, 336,000 input and 101,000 output tokens, so about **$0.08**. This is the
+  estimate from `LlmCostEstimateTest`, in `build/llm-estimate.txt`.
+- **Judging:** about 610 input and 85 output tokens per pair, measured on a live 9-pair batch. That is about $0.10
+  per 1,000 judged pairs. The cap of 300 judged pairs per document bounds it at about $0.8 for all 25 documents (7,500 pairs).
+- **Total:** typically around $0.2, and under $1 in the worst case. A warm `llm-cache/` makes re-runs free, because
+  the prompts carry no database ids.
+
+Tests for both scripts (no network): `python3 -m unittest discover -s scripts` and
+`python3 -m unittest discover -s eval`.
+
 ## Analyst identity
 
 There is no login in this version. Analysts **identify** themselves (this is not authentication):
