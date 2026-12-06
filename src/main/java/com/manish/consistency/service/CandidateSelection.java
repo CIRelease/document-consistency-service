@@ -18,7 +18,8 @@ import com.manish.consistency.service.ConflictRules.SkipReason;
 
 /**
  * Turns shortlisted facts into the pairs the judge should see: scores each pair by content-word similarity
- * (common terms ignored), drops pairs below the threshold, applies {@link ConflictRules}, and only then keeps the
+ * (common terms ignored: those common in the workspace for every pair, and also those common in the document for
+ * within-document pairs), drops pairs below the threshold, applies {@link ConflictRules}, and only then keeps the
  * best few per fact. Applying the rules before the cap matters: otherwise pairs the rules would skip (the same
  * spreadsheet row in other months) could fill every slot and hide a real conflict. Pure logic.
  */
@@ -59,6 +60,18 @@ final class CandidateSelection {
 				.collect(Collectors.toUnmodifiableSet());
 	}
 
+	/**
+	 * Terms repeated across the document itself, ignored for within-document pairs only: those in more than
+	 * {@code share} of the document's facts and in at least {@code minFacts} of them. A document's subject or its
+	 * organisation's name, given as the entity of many facts ("Handbook | owner", "Handbook | review date"), would
+	 * otherwise pair every such fact with every other.
+	 */
+	static Set<String> documentCommonTerms(List<FactSnapshot> documentFacts, double share, int minFacts) {
+		Map<String, Integer> frequency = new HashMap<>();
+		documentFacts.forEach(fact -> fact.terms().forEach(term -> frequency.merge(term, 1, Integer::sum)));
+		return commonTerms(frequency, documentFacts.size(), share, minFacts);
+	}
+
 	/** The terms that are not common. */
 	static Set<String> informative(Collection<String> terms, Set<String> commonTerms) {
 		Set<String> result = new HashSet<>(terms);
@@ -67,22 +80,25 @@ final class CandidateSelection {
 	}
 
 	/**
-	 * @param documentId    the document under review
-	 * @param documentFacts its facts, in document order
-	 * @param shortlist     ids of the shortlisted facts for each document fact (may include the fact itself)
-	 * @param facts         every shortlisted fact, by id
-	 * @param commonTerms   terms to ignore
+	 * @param documentId          the document under review
+	 * @param documentFacts       its facts, in document order
+	 * @param shortlist           ids of the shortlisted facts for each document fact (may include the fact itself)
+	 * @param facts               every shortlisted fact, by id
+	 * @param commonTerms         terms to ignore for every pair (common in the workspace's pool)
+	 * @param documentCommonTerms terms also ignored for within-document pairs (common in the document)
 	 */
 	static Result select(long documentId, List<FactSnapshot> documentFacts, Map<Long, List<Long>> shortlist,
-			Map<Long, FactSnapshot> facts, Set<String> commonTerms, double minSimilarity, int maxPerFact) {
-		Map<Long, Set<String>> informativeById = new HashMap<>();
+			Map<Long, FactSnapshot> facts, Set<String> commonTerms, Set<String> documentCommonTerms,
+			double minSimilarity, int maxPerFact) {
+		Set<String> withinCommon = new HashSet<>(commonTerms);
+		withinCommon.addAll(documentCommonTerms);
+		Map<Long, Set<String>> crossTerms = new HashMap<>();
+		Map<Long, Set<String>> withinTerms = new HashMap<>();
 		Map<String, Optional<SkipReason>> evaluated = new HashMap<>();
 		Map<SkipReason, Integer> skipped = new EnumMap<>(SkipReason.class);
 		Map<String, CandidatePair> selected = new LinkedHashMap<>();
 		for (FactSnapshot fact : documentFacts) {
-			Set<String> factTerms = informativeById.computeIfAbsent(fact.id(),
-					id -> informative(fact.terms(), commonTerms));
-			if (factTerms.isEmpty()) {
+			if (crossTerms.computeIfAbsent(fact.id(), id -> informative(fact.terms(), commonTerms)).isEmpty()) {
 				continue;
 			}
 			List<CandidatePair> survivors = new ArrayList<>();
@@ -91,8 +107,11 @@ final class CandidateSelection {
 				if (otherId == fact.id() || other == null) {
 					continue;
 				}
-				Set<String> otherTerms = informativeById.computeIfAbsent(otherId,
-						id -> informative(other.terms(), commonTerms));
+				boolean within = other.documentId() == documentId;
+				Map<Long, Set<String>> cache = within ? withinTerms : crossTerms;
+				Set<String> ignored = within ? withinCommon : commonTerms;
+				Set<String> factTerms = cache.computeIfAbsent(fact.id(), id -> informative(fact.terms(), ignored));
+				Set<String> otherTerms = cache.computeIfAbsent(otherId, id -> informative(other.terms(), ignored));
 				double similarity = FactTerms.similarity(factTerms, otherTerms);
 				if (similarity < minSimilarity) {
 					continue;

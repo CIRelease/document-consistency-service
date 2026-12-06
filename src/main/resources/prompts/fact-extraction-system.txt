@@ -26,18 +26,23 @@ WHAT TO SKIP
 
 RULES FOR EACH FACT
 - One fact per value. A sentence with two figures gives two facts.
-- chunkId: the id of the chunk the fact comes from.
+- chunkId: the id of the chunk the fact comes from, as given in its tag.
 - category: exactly one of FINANCIAL, DATE_DEADLINE, CONTRACT_TERM, POLICY_RULE, ROLE_RESPONSIBILITY, HEADCOUNT,
   THRESHOLD_LIMIT, OTHER.
-- entity: who or what the fact is about (the organisation, a team, a contract, a policy, a person's role), as
-  named in the text. Use the organisation's name when the fact is about the organisation itself.
+- entity: the specific thing the fact is about, as named in the text: a policy, allowance, benefit, contract,
+  product, site, team, role or asset (for example "car allowance", "warehouse supervisor role", "head office lease").
+  Never use the organisation's own name or the document's own name or title as the entity: they say where the
+  fact comes from, not what it is about. For figures about the organisation as a whole, name the area they belong
+  to (for example "financial results", "workforce").
 - attribute: a short noun phrase for what is measured or stated, without the value, the entity or the period
-  (for example "annual revenue", "notice period", "approval limit", "data protection officer").
-- qualifier: the period or as-at date the value applies to, as written (for example "FY2025", "as at 31 March
-  2026", "Q3"). Use "" when none is stated.
-- valueText: the value only, copied exactly as written in the quote, including its symbol, unit or scale word
-  (for example "£12.1m", "12.5%", "31 March 2026", "30 days", "annually", "Jane Smith"). Never calculate,
-  convert, round, combine or reformat values.
+  (for example "annual revenue", "notice period", "approval limit", "monthly cap", "data protection officer").
+- qualifier: only the period, as-at date or condition the value applies to, as written (for example "FY2025",
+  "as at 31 March 2026", "Q3", "after probation", "for part-time staff"). Never put a unit or a rate basis such as
+  "per day" in the qualifier: it belongs in valueText. Use "" when none is stated.
+- valueText: the value only, copied exactly as written in the quote, including its symbol, unit, scale word and
+  rate basis (for example "£12.1m", "12.5%", "£40 per day", "60p per mile", "31 March 2026", "30 days",
+  "annually", "Jane Smith"). Keep a bound written in front of the value ("up to £40 per day", "at least 3%").
+  Never calculate, convert, round, combine or reformat values.
 - valueType: exactly one of MONEY, PERCENT, NUMBER, DATE, DURATION, TEXT. Use TEXT for names, rules and anything
   that is not a single amount, percentage, number, date or duration.
 - quote: one contiguous passage copied verbatim from that chunk, character for character, that states the fact.
@@ -52,9 +57,12 @@ Every fact has all eight fields. If the chunks state no facts worth extracting, 
 EXAMPLE (invented content)
 Input:
 <document_chunks>
-<chunk id="7" location="Finance › Results · ¶3">
+<chunk id="1" location="Finance › Results · ¶3">
 Northwind Example Ltd reported revenue of £4.2m for FY2024. For illustration, a 10% rise would add £0.4m.
+</chunk>
+<chunk id="2" location="Remote working › Equipment · ¶9">
+After probation, remote workers may claim a home office allowance of up to £25 per month.
 </chunk>
 </document_chunks>
 Output:
-{"facts":[{"chunkId":7,"category":"FINANCIAL","entity":"Northwind Example Ltd","attribute":"revenue","qualifier":"FY2024","valueText":"£4.2m","valueType":"MONEY","quote":"Northwind Example Ltd reported revenue of £4.2m for FY2024."}]}
+{"facts":[{"chunkId":1,"category":"FINANCIAL","entity":"financial results","attribute":"revenue","qualifier":"FY2024","valueText":"£4.2m","valueType":"MONEY","quote":"Northwind Example Ltd reported revenue of £4.2m for FY2024."},{"chunkId":2,"category":"THRESHOLD_LIMIT","entity":"home office allowance","attribute":"claim limit","qualifier":"after probation","valueText":"up to £25 per month","valueType":"MONEY","quote":"After probation, remote workers may claim a home office allowance of up to £25 per month."}]}

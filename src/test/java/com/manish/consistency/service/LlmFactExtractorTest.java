@@ -82,6 +82,27 @@ class LlmFactExtractorTest {
 	}
 
 	@Test
+	void chunkTagsAreBatchLocalAndMappedBackToChunkIds() {
+		List<LlmChunk> stored = List.of(
+				new LlmChunk(41, LocationType.PARAGRAPH, "Intro · ¶1", "This handbook applies to all staff."),
+				new LlmChunk(42, LocationType.PARAGRAPH, "Results · ¶2", "Revenue was £12.1m in FY2025."));
+		script.add(VALID.replace("\"chunkId\":1", "\"chunkId\":2"));
+		List<String> prompts = new java.util.ArrayList<>();
+		LlmClient recording = request -> {
+			prompts.add(request.userPrompt());
+			return scriptedModel.complete(request);
+		};
+
+		LlmFactExtractor.Result result = extractor(recording, true).extract(7, stored);
+
+		assertThat(prompts).singleElement().satisfies(prompt -> assertThat(prompt)
+				.contains("<chunk id=\"1\" location=\"Intro · ¶1\">", "<chunk id=\"2\" location=\"Results · ¶2\">")
+				.doesNotContain("41", "42"));
+		assertThat(result.facts()).singleElement()
+				.satisfies(found -> assertThat(found.fact().chunkId()).isEqualTo(42));
+	}
+
+	@Test
 	void replyThatStaysUnreadableFailsExtractionAndIsNotLeftInTheCache() throws IOException {
 		script.add(NOT_JSON);
 		script.add("{\"facts\":");

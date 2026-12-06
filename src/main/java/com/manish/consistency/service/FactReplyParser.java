@@ -135,6 +135,16 @@ public class FactReplyParser {
 			String qualifier = proposal.qualifier().isBlank() ? null : truncate(proposal.qualifier());
 			FactValue value = ValueNormaliser.normalise(proposal.valueText(),
 					valueType == null ? FactValueType.TEXT : valueType);
+			// "£35" with the qualifier "per day", or with "per day" after it in the quote, is a rate of 35 GBP/day.
+			// A qualifier that only held the basis is then empty: it was not a period or condition.
+			ValueNormaliser.RecoveredBasis recovered = ValueNormaliser.recoverRateBasis(value, qualifier, quote)
+					.orElse(null);
+			if (recovered != null) {
+				value = recovered.value();
+				if (recovered.fromQualifier()) {
+					qualifier = null;
+				}
+			}
 			if (!seen.add(proposal.chunkId() + "|" + attributeKey + "|" + qualifier + "|" + value.text() + "|"
 					+ quote)) {
 				count(dropped, DropReason.DUPLICATE);

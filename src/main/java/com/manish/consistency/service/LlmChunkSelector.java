@@ -15,8 +15,11 @@ import org.slf4j.LoggerFactory;
  * <li>A digit-free sentence that repeats within the document is sent only at its first occurrence (see
  * {@link BoilerplateFilter}); chunks with nothing left are dropped.</li>
  * <li>The remaining chunks are packed, in order, into batches of at most {@code batchMaxChars} characters, each chunk
- * tagged with its id and location label. A chunk longer than the limit gets a batch of its own.</li>
+ * tagged with its position in the batch (1..n) and its location label. A chunk longer than the limit gets a batch of
+ * its own.</li>
  * </ol>
+ * Database ids are never put in the prompt: the same content always gives the same prompt, so the response cache
+ * still answers after a database reset or a re-upload. {@link LlmBatch#chunkId(long)} maps a tag back.
  * Pure logic: the stored chunks are never changed.
  */
 public class LlmChunkSelector {
@@ -67,10 +70,11 @@ public class LlmChunkSelector {
 				continue;
 			}
 			charsAfter += filtered.text().length();
-			String tagged = tag(chunk.id(), chunk.locationLabel(), filtered.text());
+			String tagged = tag(current.size() + 1, chunk.locationLabel(), filtered.text());
 			if (!current.isEmpty() && current.length() + SEPARATOR.length() + tagged.length() > batchMaxChars) {
 				batches.add(current.build());
 				current = new BatchBuilder();
+				tagged = tag(1, chunk.locationLabel(), filtered.text());
 			}
 			current.add(chunk.id(), tagged, filtered.text().length());
 		}
@@ -86,7 +90,10 @@ public class LlmChunkSelector {
 		return selection;
 	}
 
-	/** {@code <chunk id="N" location="…">text</chunk>}; the location is attribute-escaped. */
+	/**
+	 * {@code <chunk id="N" location="…">text</chunk>}, where N is the chunk's position in its batch; the location is
+	 * attribute-escaped.
+	 */
 	static String tag(long id, String locationLabel, String text) {
 		String safe = CHUNK_TAG.matcher(text).replaceAll("&lt;$1");
 		return "<chunk id=\"" + id + "\" location=\"" + escapeAttribute(locationLabel) + "\">\n" + safe
@@ -105,6 +112,10 @@ public class LlmChunkSelector {
 
 		boolean isEmpty() {
 			return ids.isEmpty();
+		}
+
+		int size() {
+			return ids.size();
 		}
 
 		int length() {

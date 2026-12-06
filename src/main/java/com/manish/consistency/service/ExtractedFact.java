@@ -27,6 +27,18 @@ public record ExtractedFact(long chunkId, FactCategory category, String entity, 
 		Objects.requireNonNull(source, "source");
 	}
 
+	/** The same fact in another chunk (used to map a batch-local chunk tag back to the chunk's id). */
+	public ExtractedFact withChunkId(long newChunkId) {
+		return new ExtractedFact(newChunkId, category, entity, attribute, attributeKey, qualifier, value, quote,
+				source);
+	}
+
+	/** The same fact with another value and qualifier (used when a rate basis is recovered). */
+	public ExtractedFact withValue(FactValue newValue, String newQualifier) {
+		return new ExtractedFact(chunkId, category, entity, attribute, attributeKey, newQualifier, newValue, quote,
+				source);
+	}
+
 	/** Never includes values or quotes, which are document content. */
 	@Override
 	public String toString() {

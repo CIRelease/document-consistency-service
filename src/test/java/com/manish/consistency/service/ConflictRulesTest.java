@@ -59,10 +59,19 @@ class ConflictRulesTest {
 				fact(1, "Travel", "subsistence", null, "£35 per day", FactValueType.MONEY),
 				fact(2, "Travel", "subsistence", null, "£120 per night", FactValueType.MONEY)))
 				.contains(SkipReason.RATE_BASIS);
+	}
+
+	@Test
+	void anUnknownRateBasisIsStillCompared() {
+		// The basis is often written outside the value ("£35" with the qualifier "per day"), like the currency.
+		assertThat(ConflictRules.skip(
+				fact(1, "Company", "meal allowance", "per day", "£35", FactValueType.MONEY),
+				fact(2, "Meal allowance (more than 5 hours away)", "rate or limit", null, "£30 per day",
+						FactValueType.MONEY))).isEmpty();
 		assertThat(ConflictRules.skip(
 				fact(1, "Travel", "subsistence", null, "£35 per day", FactValueType.MONEY),
 				fact(2, "Travel", "subsistence", null, "£35", FactValueType.MONEY)))
-				.contains(SkipReason.RATE_BASIS);
+				.contains(SkipReason.SAME_VALUE);
 	}
 
 	@Test

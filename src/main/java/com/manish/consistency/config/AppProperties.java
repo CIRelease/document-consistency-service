@@ -20,6 +20,10 @@ public record AppProperties(@DefaultValue Storage storage, @DefaultValue Llm llm
 	 * @param maxCandidatesPerFact     pairs kept per fact after the rules, best first
 	 * @param commonTermShare          a term in more than this share of the pool's facts ...
 	 * @param commonTermMinFacts       ... and in at least this many facts is ignored as too common
+	 * @param documentCommonTermShare  for within-document pairs, a term in more than this share of the document's
+	 *                                 facts ...
+	 * @param documentCommonTermMinFacts ... and in at least this many of them is ignored too (the document's subject
+	 *                                 or its organisation's name, repeated as the entity of many facts)
 	 * @param judgeBatchSize           pairs per judge call
 	 * @param maxJudgedPairs           pairs sent to the judge per document; the rest are stored as AMBIGUOUS
 	 * @param judgeMaxTokens           output token cap (thinking included) per judge call; part of the cache key
@@ -32,6 +36,8 @@ public record AppProperties(@DefaultValue Storage storage, @DefaultValue Llm llm
 			@DefaultValue("5") int maxCandidatesPerFact,
 			@DefaultValue("0.05") double commonTermShare,
 			@DefaultValue("50") int commonTermMinFacts,
+			@DefaultValue("0.10") double documentCommonTermShare,
+			@DefaultValue("5") int documentCommonTermMinFacts,
 			@DefaultValue("10") int judgeBatchSize,
 			@DefaultValue("300") int maxJudgedPairs,
 			@DefaultValue("4096") int judgeMaxTokens,
@@ -39,7 +45,7 @@ public record AppProperties(@DefaultValue Storage storage, @DefaultValue Llm llm
 
 		/** The default settings (for tests that build properties by hand). */
 		public static Detection defaults() {
-			return new Detection(0.30, 50, 5, 0.05, 50, 10, 300, 4096, 0.70);
+			return new Detection(0.30, 50, 5, 0.05, 50, 0.10, 5, 10, 300, 4096, 0.70);
 		}
 	}
 

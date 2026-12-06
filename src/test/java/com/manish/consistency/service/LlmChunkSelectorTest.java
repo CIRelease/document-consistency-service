@@ -43,9 +43,12 @@ class LlmChunkSelectorTest {
 		assertThat(selection.boilerplateSentencesDropped()).isEqualTo(4);
 		assertThat(selection.chunksEmptied()).isEqualTo(1);
 		assertThat(selection.batches()).singleElement().satisfies(batch -> {
+			// Tagged by position in the batch, never by database id; chunkIds maps the tags back.
 			assertThat(batch.chunkIds()).containsExactly(10L, 12L);
-			assertThat(batch.text()).isEqualTo("<chunk id=\"10\" location=\"Page 10\">\nRevenue grew 5%.\n" + FOOTER
-					+ "\n</chunk>\n<chunk id=\"12\" location=\"Page 12\">\nCosts fell 2%.\n</chunk>");
+			assertThat(batch.text()).isEqualTo("<chunk id=\"1\" location=\"Page 10\">\nRevenue grew 5%.\n" + FOOTER
+					+ "\n</chunk>\n<chunk id=\"2\" location=\"Page 12\">\nCosts fell 2%.\n</chunk>");
+			assertThat(batch.chunkId(1)).isEqualTo(10L);
+			assertThat(batch.chunkId(2)).isEqualTo(12L);
 		});
 		assertThat(selection.charsBefore()).isEqualTo(chunks.stream().mapToInt(c -> c.text().length()).sum());
 		assertThat(selection.charsAfter())
@@ -93,6 +96,24 @@ class LlmChunkSelectorTest {
 				.containsExactly(List.of(1L, 2L), List.of(3L, 4L), List.of(5L));
 		assertThat(selection.batches()).allSatisfy(batch ->
 				assertThat(batch.text().length()).isLessThanOrEqualTo(2 * (tagged + 2) + 1));
+	}
+
+	@Test
+	void theSameContentGivesTheSamePromptWhateverTheDatabaseIds() {
+		String text = "Revenue grew 5% in FY2025.";
+		int tagged = LlmChunkSelector.tag(1, "Page 1", text).length();
+		LlmChunkSelector selector = new LlmChunkSelector(2 * (tagged + 2) + 1);
+		List<LlmChunk> first = List.of(page(1, text), page(2, text), page(3, text));
+		List<LlmChunk> afterReset = List.of(new LlmChunk(901, LocationType.PAGE, "Page 1", text),
+				new LlmChunk(902, LocationType.PAGE, "Page 2", text), new LlmChunk(903, LocationType.PAGE, "Page 3", text));
+
+		List<LlmBatch> a = selector.selectKeepingBoilerplate(first).batches();
+		List<LlmBatch> b = selector.selectKeepingBoilerplate(afterReset).batches();
+
+		assertThat(b).extracting(LlmBatch::text).containsExactlyElementsOf(a.stream().map(LlmBatch::text).toList());
+		// Each batch numbers its chunks from 1.
+		assertThat(b.get(1).text()).startsWith("<chunk id=\"1\" location=\"Page 3\">");
+		assertThat(b.get(1).chunkId(1)).isEqualTo(903L);
 	}
 
 	@Test

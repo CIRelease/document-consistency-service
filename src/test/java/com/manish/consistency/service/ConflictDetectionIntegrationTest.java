@@ -168,6 +168,33 @@ class ConflictDetectionIntegrationTest {
 				.contains("Within this document", DAILY, RATE);
 	}
 
+	/**
+	 * The second shape of the meal pair: the organisation as entity and the basis only in the qualifier. Extraction
+	 * moves "per day" into the value (35 GBP/day, no qualifier), so the pair reaches the judge.
+	 */
+	@Test
+	void mealAllowanceWithTheBasisInTheQualifierIsFound() {
+		String daily = "Meals while travelling on business are reimbursed up to £35 per day.";
+		Fact[] facts = {
+				new Fact(daily, "Company", "meal allowance", "per day", "£35", "MONEY"),
+				new Fact(RATE, "Meal allowance (more than 5 hours away)", "rate or limit", "", "£30 per day", "MONEY") };
+		llm.respondWith(request -> FakeLlmClient.isJudge(request)
+				? FakeLlmClient.verdicts(request, "CONTRADICTION", 0.8, RATIONALE)
+				: facts(request, facts));
+
+		long id = upload("handbook-e.docx", daily, RATE);
+
+		assertThat(documentService.listFacts(id)).anySatisfy(fact -> {
+			assertThat(fact.valueText()).isEqualTo("£35");
+			assertThat(fact.valueUnit()).isEqualTo("GBP/day");
+			assertThat(fact.qualifier()).isNull();
+		});
+		assertThat(conflictService.listForDocument(id)).singleElement().satisfies(conflict -> {
+			assertThat(conflict.scope()).isEqualTo(ConflictScope.WITHIN_DOCUMENT);
+			assertThat(conflict.proposedCategory()).isEqualTo(ConflictCategory.CONTRADICTION);
+		});
+	}
+
 	@Test
 	void documentWithoutCandidatesStillNeedsReview() {
 		llm.respondWith(request -> facts(request,

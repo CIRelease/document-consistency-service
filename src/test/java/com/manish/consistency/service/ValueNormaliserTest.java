@@ -278,6 +278,55 @@ class ValueNormaliserTest {
 				.isEqualByComparingTo("500");
 	}
 
+	@Test
+	void recoversARateBasisFromAQualifierThatIsOnlyTheBasis() {
+		FactValue amount = ValueNormaliser.normalise("£35", FactValueType.MONEY);
+
+		assertThat(ValueNormaliser.recoverRateBasis(amount, "per day", "The meal allowance is £35.")).hasValueSatisfying(
+				recovered -> {
+					assertThat(recovered.value().unit()).isEqualTo("GBP/day");
+					assertThat(recovered.value().number()).isEqualByComparingTo("35");
+					assertThat(recovered.value().text()).isEqualTo("£35");
+					assertThat(recovered.fromQualifier()).isTrue();
+				});
+		assertThat(ValueNormaliser.recoverRateBasis(amount, "Per Night.", "x"))
+				.hasValueSatisfying(recovered -> assertThat(recovered.value().unit()).isEqualTo("GBP/night"));
+		assertThat(ValueNormaliser.recoverRateBasis(amount, "per annum", "x"))
+				.hasValueSatisfying(recovered -> assertThat(recovered.value().unit()).isEqualTo("GBP/year"));
+	}
+
+	@Test
+	void recoversARateBasisWrittenRightAfterTheValueInTheQuote() {
+		FactValue amount = ValueNormaliser.normalise("£35", FactValueType.MONEY);
+
+		assertThat(ValueNormaliser.recoverRateBasis(amount, null, "Meals are reimbursed up to £35 per day."))
+				.hasValueSatisfying(recovered -> {
+					assertThat(recovered.value().unit()).isEqualTo("GBP/day");
+					assertThat(recovered.fromQualifier()).isFalse();
+				});
+		assertThat(ValueNormaliser.recoverRateBasis(ValueNormaliser.normalise("45p", FactValueType.MONEY), "FY2026",
+				"Mileage is paid at 45p per mile.")).hasValueSatisfying(
+						recovered -> assertThat(recovered.value().unit()).isEqualTo("GBP/mile"));
+	}
+
+	@Test
+	void leavesTheValueAloneWhenNoBasisIsStated() {
+		FactValue amount = ValueNormaliser.normalise("£35", FactValueType.MONEY);
+
+		// A qualifier that is more than a basis is a condition or period, not a basis.
+		assertThat(ValueNormaliser.recoverRateBasis(amount, "per day when travelling", "£35 is paid.")).isEmpty();
+		// "per" not right after the value.
+		assertThat(ValueNormaliser.recoverRateBasis(amount, null, "£35 is paid per day.")).isEmpty();
+		// The value inside a longer number.
+		assertThat(ValueNormaliser.recoverRateBasis(ValueNormaliser.normalise("35", FactValueType.MONEY), null,
+				"Fees of 135 per day apply.")).isEmpty();
+		// Already a rate, or not an amount.
+		assertThat(ValueNormaliser.recoverRateBasis(ValueNormaliser.normalise("£35 per day", FactValueType.MONEY),
+				"per night", "x")).isEmpty();
+		assertThat(ValueNormaliser.recoverRateBasis(ValueNormaliser.normalise("30 days", FactValueType.DURATION),
+				"per year", "x")).isEmpty();
+	}
+
 	@ParameterizedTest
 	@CsvSource(delimiter = ';', value = {
 			"£1m; EXACT",

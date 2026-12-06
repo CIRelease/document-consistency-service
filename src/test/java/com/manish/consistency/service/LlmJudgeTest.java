@@ -171,7 +171,8 @@ class LlmJudgeTest {
 		AppProperties.Detection defaults = AppProperties.Detection.defaults();
 		AppProperties.Detection settings = new AppProperties.Detection(defaults.minSimilarity(),
 				defaults.shortlistPerFact(), defaults.maxCandidatesPerFact(), defaults.commonTermShare(),
-				defaults.commonTermMinFacts(), batchSize, maxPairs, defaults.judgeMaxTokens(),
+				defaults.commonTermMinFacts(), defaults.documentCommonTermShare(),
+				defaults.documentCommonTermMinFacts(), batchSize, maxPairs, defaults.judgeMaxTokens(),
 				defaults.autoDismissMinConfidence());
 		return new LlmJudge(llm, new ConflictJudgePrompt(jsonMapper), new JudgeReplyParser(jsonMapper), llmSettings,
 				settings);

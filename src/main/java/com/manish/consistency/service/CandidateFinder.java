@@ -48,10 +48,11 @@ class CandidateFinder {
 	/**
 	 * @param documentFacts the document's facts, in document order
 	 * @param poolSize      facts in the comparison pool
-	 * @param commonTerms   number of terms ignored as too common
-	 * @param selection     the candidate pairs and the rule counts
+	 * @param commonTerms         number of terms ignored as too common in the workspace
+	 * @param documentCommonTerms number of terms also ignored for within-document pairs
+	 * @param selection           the candidate pairs and the rule counts
 	 */
-	record Result(List<FactSnapshot> documentFacts, long poolSize, int commonTerms,
+	record Result(List<FactSnapshot> documentFacts, long poolSize, int commonTerms, int documentCommonTerms,
 			CandidateSelection.Result selection) {
 
 		Result {
@@ -91,13 +92,16 @@ class CandidateFinder {
 					settings.commonTermMinFacts());
 		}
 
+		Set<String> documentCommon = CandidateSelection.documentCommonTerms(documentFacts,
+				settings.documentCommonTermShare(), settings.documentCommonTermMinFacts());
 		CandidateSelection.Result selection = CandidateSelection.select(documentId, documentFacts, shortlist,
-				shortlisted, common, settings.minSimilarity(), settings.maxCandidatesPerFact());
-		log.debug("Document {} candidates: {} facts, pool {}, {} common terms, {} term sets, {} facts shortlisted, "
-				+ "{} candidate pairs, {} skipped by rule, {} to judge", documentId, documentFacts.size(), poolSize,
-				common.size(), shortlist.values().stream().distinct().count(), shortlisted.size(),
-				selection.candidates(), selection.skippedTotal(), selection.pairs().size());
-		return new Result(documentFacts, poolSize, common.size(), selection);
+				shortlisted, common, documentCommon, settings.minSimilarity(), settings.maxCandidatesPerFact());
+		log.debug("Document {} candidates: {} facts, pool {}, {} common terms, {} document-common terms, {} term "
+				+ "sets, {} facts shortlisted, {} candidate pairs, {} skipped by rule, {} to judge", documentId,
+				documentFacts.size(), poolSize, common.size(), documentCommon.size(),
+				shortlist.values().stream().distinct().count(), shortlisted.size(), selection.candidates(),
+				selection.skippedTotal(), selection.pairs().size());
+		return new Result(documentFacts, poolSize, common.size(), documentCommon.size(), selection);
 	}
 
 	/** One query per distinct set of informative terms; every fact with that set gets the same shortlist. */

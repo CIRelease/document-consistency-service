@@ -52,6 +52,36 @@ class FactReplyParserTest {
 	}
 
 	@Test
+	void rateBasisInTheQualifierMovesIntoTheValue() {
+		Map<Long, String> chunks = Map.of(1L, "Business meals are reimbursed up to £35 per day.");
+
+		FactReplyParser.Result result = parser.parse(reply(
+				fact(1, "POLICY_RULE", "Company", "meal allowance", "per day", "£35", "MONEY",
+						"reimbursed up to £35 per day")), chunks);
+
+		assertThat(result.facts()).singleElement().satisfies(fact -> {
+			assertThat(fact.value().unit()).isEqualTo("GBP/day");
+			assertThat(fact.value().text()).isEqualTo("£35");
+			assertThat(fact.qualifier()).as("the qualifier held only the basis").isNull();
+		});
+	}
+
+	@Test
+	void rateBasisAfterTheValueInTheQuoteIsAdoptedAndTheQualifierKept() {
+		Map<Long, String> chunks = Map.of(1L, "In FY2026 mileage is paid at 45p per mile.");
+
+		FactReplyParser.Result result = parser.parse(reply(
+				fact(1, "POLICY_RULE", "mileage", "rate", "FY2026", "45p", "MONEY",
+						"In FY2026 mileage is paid at 45p per mile.")), chunks);
+
+		assertThat(result.facts()).singleElement().satisfies(fact -> {
+			assertThat(fact.value().unit()).isEqualTo("GBP/mile");
+			assertThat(fact.value().number()).isEqualByComparingTo("0.45");
+			assertThat(fact.qualifier()).isEqualTo("FY2026");
+		});
+	}
+
+	@Test
 	void dropsAFactWhoseChunkIdIsNotInTheBatch() {
 		FactReplyParser.Result result = parser.parse(reply(
 				fact(99, "FINANCIAL", "Example Ltd", "revenue", "FY2025", "£12.1m", "MONEY",

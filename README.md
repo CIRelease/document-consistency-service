@@ -134,8 +134,10 @@ Before anything is sent, spreadsheet chunks are left out (code extracts their fa
 removed from the text sent (the stored chunks are unchanged): a sentence with no digits that repeats within the same
 document is sent once, at its first occurrence, so a fact stated without digits is still extracted. Sentences with
 digits are always sent. The remaining chunks are sent in batches of up to
-`consistency.llm.batch-max-chars` characters, each tagged with its chunk id and location label, e.g.
-`<chunk id="12" location="Fees › Annual fee · ¶12">`.
+`consistency.llm.batch-max-chars` characters. Each chunk is tagged with its position in the batch and its location
+label, e.g. `<chunk id="2" location="Fees › Annual fee · ¶12">`, and code maps the position back to the chunk.
+Database ids are never sent, so the same content always gives the same prompt, and the response cache still
+answers after a database reset or a re-upload.
 
 `./gradlew test --tests '*LlmCostEstimateTest'` estimates tokens and cost for the local `samples/` folder, with and
 without boilerplate removal, using the prices in `consistency.llm.pricing`, and writes `build/llm-estimate.txt`.
@@ -150,11 +152,14 @@ After text extraction, the same background flow turns the chunks into facts. **T
 decides:** the LLM proposes facts with a verbatim quote, and code checks them, parses the values and stores them.
 
 - **Prose (LLM).** Each batch is sent with a generic system prompt (`src/main/resources/prompts/fact-extraction-system.txt`,
-  version `fact-extraction-v1`). Chunk text is marked as untrusted data, and the model has no tools.
+  version `fact-extraction-v2`). Chunk text is marked as untrusted data, and the model has no tools.
   - The model is asked for statements of what is officially true: figures, dates, contract terms, policy rules,
     roles, headcount and thresholds. It skips illustrative examples and routine operational metrics.
-  - Each fact has `chunkId`, `category`, `entity`, `attribute`, `qualifier` (period or as-at date), `valueText`,
-    `valueType` and `quote`.
+  - Each fact has `chunkId`, `category`, `entity`, `attribute`, `qualifier`, `valueText`, `valueType` and `quote`.
+  - The entity is the specific thing the fact is about (an allowance, a contract, a role), never the
+    organisation's or the document's own name.
+  - The qualifier is only a period, an as-at date or a condition ("FY2025", "after probation").
+  - The value text keeps its units, rate basis and bound as written ("up to £40 per day").
   - The reply is requested as structured output: a JSON schema built from the Java enums
     (`consistency.llm.structured-output`).
 - **Checks in code.** A fact is kept only if:
@@ -167,6 +172,10 @@ decides:** the LLM proposes facts with a verbatim quote, and code checks them, p
 - **Values.** Parsed by code with BigDecimal: amounts with currency (£ € $, k, m, bn, "million", pence),
   percentages, numbers, ISO dates and durations.
   - Money rates keep their basis in the unit: "£35 per day" is 35 GBP/day, "45p per mile" is 0.45 GBP/mile.
+  - A basis written outside the value is recovered. If an amount has no basis and its qualifier is exactly
+    "per &lt;word&gt;", the qualifier becomes the basis and is then left empty. Otherwise, "per &lt;word&gt;" right
+    after the value in the quote is used. So "£35" with the qualifier "per day", or quoted as "up to £35 per day",
+    is stored as 35 GBP/day.
   - Bounds in front of a value ("up to", "within", "at least") are ignored when parsing but kept in the value
     text. Durations get `duration_months` only when the conversion is exact (months,
   quarters, years, "annually"). "30 days" stays 30 DAYS. Anything that doesn't parse cleanly (ranges, surrounding
@@ -245,6 +254,12 @@ and "Meal allowance (more than 5 hours away) | rate" contradict each other with 
   not evidence that two facts are about the same thing (sheet names, the organisation's own name). Without this,
   "Debtors | Acme Ltd" and "Debtors | Beta Ltd" would look alike. The floor of 50 keeps small workspaces from losing
   ordinary words.
+- **Within a document, its own common terms are ignored too.** For within-document pairs, a term found in more
+  than 10% of the document's facts **and** in at least 5 of them is also ignored. This covers the document's
+  subject or the organisation's name given as the entity of many facts. Without it, "Employee Handbook | owner"
+  and "Employee Handbook | review date" pair up, as does every other such fact. On one live handbook run (54 facts)
+  this cut the judged pairs from 54 to 21, and the planted meal allowance contradiction was kept. Cross-document
+  pairs are scored with the workspace cutoff only.
 - **Bounded lookup.** Candidates come from SQL, never from loading every fact.
   - For each distinct set of terms (a spreadsheet row across twelve months has one), a single query returns the
     50 pool facts that share the most terms with it.
@@ -264,7 +279,7 @@ A pair is skipped, with the reason counted in the audit log, when:
 | Value type    | MONEY against TEXT                                                                        |
 | Qualifier     | Both have one and they differ: FY2025 against FY2026, "first 10,000 miles" against "thereafter" |
 | Currency      | £100 against €117                                                                         |
-| Rate basis    | £35 per day against £120 per night, or £35 against £35 per day                            |
+| Rate basis    | Both are rates with different bases: £35 per day against £120 per night. An amount with no basis is still compared, like an amount with no currency |
 | Same value    | £12.1m against £12.10m: they agree                                                        |
 
 "Same value" also requires the **same bound**. "Up to £1m" and "above £1m" have the same number but opposite
@@ -362,9 +377,17 @@ All settings are under `consistency.detection` in `application.yaml`.
   does not add up) and no consistency checks between rows of one sheet. Different sheets of a workbook are compared.
 - **Some pairs are not compared at all:** different value types (a range such as "£30 to £35", stored as TEXT, is
   never compared with £30), different currencies (no exchange rates) and different rate bases (per day against per
-  night, or a rate against a total).
+  night). An amount whose basis is not stated is compared with a rate, so "£35" against "£35 per day" counts as
+  agreement.
 - Candidate lookup relies on shared words. Two facts that describe the same thing in entirely different words
   ("headcount" and "number of employees") are not compared.
+- Within a document, words repeated across many of its facts are ignored. Two facts about a subject the document
+  covers at length, with nothing else in common, are therefore not compared. For example, if "annual leave" is the
+  entity of many facts, "annual leave | entitlement" and "annual leave | days per year" are not compared. Pairs that
+  share a distinguishing word are still found.
+- Numbers are not terms, so facts that differ only by a number in their attribute ("version 4.0 date" and
+  "version 4.1 date") look identical and go to the judge.
+- Rate bases are recovered only from "per &lt;word&gt;", not from forms such as "a day", "/day" or "daily".
 - Documents processed before conflict detection existed have no fact terms, and documents left in PROCESSING are
   not picked up again. Recreate the development schema after upgrading.
 

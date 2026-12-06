@@ -70,10 +70,11 @@ class LlmFactExtractor {
 		List<LlmFact> facts = new ArrayList<>();
 		for (int i = 0; i < batches.size(); i++) {
 			LlmBatch batch = batches.get(i);
-			Map<Long, String> batchTexts = new LinkedHashMap<>();
-			batch.chunkIds().forEach(id -> batchTexts.put(id, textById.get(id)));
+			// The reply refers to chunks by their tag in the batch (1..n); map each fact back to its chunk.
+			Map<Long, String> batchTexts = batch.textsByLocalId(textById);
 			Answer answer = extractBatch(documentId, i + 1, batches.size(), batch, batchTexts, counts);
-			answer.parsed().facts().forEach(fact -> facts.add(new LlmFact(fact, answer.model())));
+			answer.parsed().facts().forEach(fact -> facts.add(
+					new LlmFact(fact.withChunkId(batch.chunkId(fact.chunkId())), answer.model())));
 			counts.dropped += answer.parsed().droppedTotal();
 		}
 		return new Result(facts, batches.size(), counts.dropped, counts.inputTokens, counts.outputTokens,

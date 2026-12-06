@@ -26,7 +26,8 @@ public final class ConflictRules {
 		QUALIFIER,
 		/** Both amounts state a currency, and they differ. */
 		CURRENCY,
-		/** The amounts are rates on different bases (per day and per night), or one is a rate and one is not. */
+		/** Both amounts are rates and their bases differ (per day and per night). An amount with no stated basis is
+		 * still compared, because the basis is often written elsewhere in the sentence. */
 		RATE_BASIS,
 		/** The same normalised value with the same bound: the facts agree. */
 		SAME_VALUE
@@ -56,7 +57,9 @@ public final class ConflictRules {
 			if (currencyX != null && currencyY != null && !currencyX.equals(currencyY)) {
 				return Optional.of(SkipReason.CURRENCY);
 			}
-			if (!Objects.equals(basis(x.unit()), basis(y.unit()))) {
+			String basisX = basis(x.unit());
+			String basisY = basis(y.unit());
+			if (basisX != null && basisY != null && !basisX.equals(basisY)) {
 				return Optional.of(SkipReason.RATE_BASIS);
 			}
 		}

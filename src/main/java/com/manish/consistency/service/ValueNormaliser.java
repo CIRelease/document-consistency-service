@@ -138,6 +138,55 @@ public final class ValueNormaliser {
 		return parsed.orElseGet(() -> FactValue.text(text));
 	}
 
+	/** A qualifier that is only a rate basis: "per day", "Per night." */
+	private static final Pattern PER_WORD_QUALIFIER = Pattern.compile("^per\\s+(\\p{L}+)\\.?$",
+			Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * An amount whose rate basis was written outside its value text.
+	 *
+	 * @param value         the amount with the basis in its unit ("GBP/day")
+	 * @param fromQualifier whether the basis came from the qualifier, which then held nothing else
+	 */
+	public record RecoveredBasis(FactValue value, boolean fromQualifier) {
+	}
+
+	/**
+	 * Recovers the rate basis of an amount that was given without one: from a qualifier that is exactly
+	 * "per &lt;word&gt;", or else from "per &lt;word&gt;" written right after the value in the quote ("£35 per day"
+	 * when the value text is "£35"). Empty when the value is not an amount, already has a basis, or neither source
+	 * states one.
+	 */
+	public static Optional<RecoveredBasis> recoverRateBasis(FactValue value, String qualifier, String quote) {
+		if (value.type() != FactValueType.MONEY || (value.unit() != null && value.unit().contains("/"))) {
+			return Optional.empty();
+		}
+		if (qualifier != null) {
+			Matcher m = PER_WORD_QUALIFIER.matcher(qualifier.strip());
+			if (m.matches()) {
+				return withBasis(value, m.group(1)).map(v -> new RecoveredBasis(v, true));
+			}
+		}
+		String text = value.text().strip();
+		if (quote != null && !text.isEmpty()) {
+			// Not inside a longer number: "35" must not match in "135 per day".
+			Matcher m = Pattern.compile("(?<![\\d.,])" + Pattern.quote(text) + "\\s+per\\s+(\\p{L}+)",
+					Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(quote);
+			if (m.find()) {
+				return withBasis(value, m.group(1)).map(v -> new RecoveredBasis(v, false));
+			}
+		}
+		return Optional.empty();
+	}
+
+	private static Optional<FactValue> withBasis(FactValue value, String per) {
+		String unit = rateUnit(value.unit(), per);
+		return unit.length() <= Fact.MAX_UNIT_LENGTH
+				? Optional.of(new FactValue(value.type(), value.text(), value.number(), unit, value.date(),
+						value.durationMonths()))
+				: Optional.empty();
+	}
+
 	/**
 	 * The bound written in front of a value: "up to £1m" is AT_MOST, "above £1m" is MORE_THAN, "£1m" is EXACT. Two
 	 * values with the same number but different bounds do not agree.

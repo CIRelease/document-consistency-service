@@ -157,6 +157,7 @@ public class ConflictDetectionService {
 		payload.put("factsChecked", found.documentFacts().size());
 		payload.put("poolSize", found.poolSize());
 		payload.put("commonTerms", found.commonTerms());
+		payload.put("documentCommonTerms", found.documentCommonTerms());
 		payload.put("candidates", selection.candidates());
 		payload.put("skippedByRule", selection.skippedTotal());
 		payload.put("skippedByReason", skippedByReason);

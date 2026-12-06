@@ -97,6 +97,11 @@ consistency:
     # ignored as too common (sheet names, the organisation's own name).
     common-term-share: 0.05
     common-term-min-facts: 50
+    # For within-document pairs, a term found in more than this share of the document's facts AND in at least
+    # document-common-term-min-facts of them is ignored too: the document's subject or the organisation's name,
+    # repeated as the entity of many facts, says nothing about whether two facts are about the same thing.
+    document-common-term-share: 0.10
+    document-common-term-min-facts: 5
     # Pairs per judge call, and pairs judged per document (the rest are stored as AMBIGUOUS for review).
     judge-batch-size: 10
     max-judged-pairs: 300
