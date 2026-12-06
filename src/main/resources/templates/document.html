@@ -5,14 +5,26 @@
     <title th:text="${document.originalFilename} + ' · Document Consistency Service'">Document · Document Consistency Service</title>
 </head>
 <body>
-<main>
+<main th:with="status=${document.status.name()}, inReview=${document.status.name() == 'REVIEW_REQUIRED'}">
     <p class="breadcrumb"><a th:href="@{/}">Documents</a> ›</p>
     <h1 th:text="${document.originalFilename}">report.pdf</h1>
 
+    <p class="flash flash-success" th:if="${successMessage}" th:text="${successMessage}">Done.</p>
+    <p class="flash flash-error" th:if="${errorMessage}" th:text="${errorMessage}">Something went wrong.</p>
+
+    <!--/* Out of date: some facts were superseded by later documents. The document itself is never changed. */-->
+    <div class="flash flash-warning superseded" th:unless="${#lists.isEmpty(supersededBy)}">
+        <p th:each="s : ${supersededBy}">
+            <span th:text="${@display.count(s.factCount, 'fact', 'facts')} + ' superseded by '">2 facts superseded by</span>
+            <a th:href="@{/documents/{id}(id=${s.documentId})}" th:text="${s.documentFilename}">policy-2026.pdf</a>.
+        </p>
+        <p><strong>This document is out of date.</strong></p>
+    </div>
+
     <dl class="meta">
         <dt>Status</dt>
-        <dd><span class="badge" th:classappend="${'badge-' + #strings.toLowerCase(document.status)}"
-                  th:text="${#strings.replace(document.status, '_', ' ')}">PROCESSING</span></dd>
+        <dd><span class="badge" th:classappend="${'badge-' + #strings.toLowerCase(status)}"
+                  th:text="${#strings.replace(status, '_', ' ')}">PROCESSING</span></dd>
         <dt>Format</dt>
         <dd th:text="${document.fileFormat} + ', ' + ${@display.size(document.sizeBytes)}">PDF, 12.3 KB</dd>
         <dt>Uploaded</dt>
@@ -21,92 +33,94 @@
                   th:text="${@display.time(document.uploadedAt)}">5 Dec 2026, 13:09</time></dd>
     </dl>
 
-    <p class="flash flash-error" th:if="${document.failureReason}" th:text="${document.failureReason}">
+    <!--/* UPLOADED / PROCESSING: a live status line; the script reloads the page when the status changes. */-->
+    <p class="status-line" th:if="${processing}" data-poll-status
+       th:data-status="${status}" th:data-status-url="@{/documents/{id}/status(id=${document.id})}">
+        Processing this document. The page updates by itself when it is ready for review.</p>
+
+    <!--/* FAILED */-->
+    <p class="flash flash-error" th:if="${status == 'FAILED'}" th:text="${document.failureReason}">
         The file is corrupt or could not be read.</p>
 
-    <h2>Conflicts</h2>
-    <th:block th:if="${#lists.isEmpty(openConflicts) and #lists.isEmpty(dismissedConflicts)}">
-        <p class="empty" th:if="${document.status.name() == 'UPLOADED' or document.status.name() == 'PROCESSING'}">
-            Conflicts have not been checked yet.</p>
-        <p class="empty" th:unless="${document.status.name() == 'UPLOADED' or document.status.name() == 'PROCESSING'}">
-            No conflicts found.</p>
-    </th:block>
-    <th:block th:unless="${#lists.isEmpty(openConflicts) and #lists.isEmpty(dismissedConflicts)}">
-        <p class="conflict-summary"
-           th:text="${#lists.size(openConflicts)} + ' to review, ' + ${#lists.size(dismissedConflicts)} + ' dismissed automatically'">
-            2 to review, 1 dismissed automatically</p>
-        <div class="conflicts">
-            <th:block th:each="conflict : ${openConflicts}">
-                <article th:replace="~{fragments/conflict :: card(${conflict}, ${document.id})}"></article>
+    <!--/* REVIEW_REQUIRED: the decision bar */-->
+    <section class="decision-bar" th:if="${inReview}">
+        <form method="post" th:action="@{/documents/{id}/accept(id=${document.id})}">
+            <button type="submit" th:disabled="${!summary.canAccept()}">Accept document</button>
+        </form>
+        <details class="reject">
+            <summary>Reject…</summary>
+            <form method="post" th:action="@{/documents/{id}/reject(id=${document.id})}">
+                <label for="reason">Reason (required, up to 500 characters)</label>
+                <textarea id="reason" name="reason" rows="2" maxlength="500" required></textarea>
+                <button type="submit" class="danger">Reject document</button>
+            </form>
+        </details>
+        <p class="blocking" th:if="${summary.open > 0}"
+           th:text="${@display.count(summary.open, 'conflict', 'conflicts') + ' still open'
+                     + (summary.unjudged > 0 ? ' (' + summary.unjudged + ' not assessed by the judge)' : '')
+                     + '. Resolve them to accept.'}">3 conflicts still open (1 not assessed by the judge). Resolve them to accept.</p>
+        <p class="blocking" th:unless="${#lists.isEmpty(summary.inconsistentConflicts)}"
+           th:text="${'The decisions on conflicts ' + #strings.listJoin(summary.inconsistentConflicts, ', ')
+                     + ' both keep and reject the same fact. Change one of them to accept.'}">
+            The decisions on conflicts 4, 5 both keep and reject the same fact.</p>
+    </section>
+
+    <!--/* ACCEPTED / REJECTED: who decided and when, and the resolutions */-->
+    <section class="decision" th:if="${status == 'ACCEPTED' or status == 'REJECTED'}">
+        <p>
+            <strong th:text="${status == 'ACCEPTED' ? 'Accepted' : 'Rejected'}">Accepted</strong>
+            by <span th:text="${document.decidedBy}">Jane Doe</span>,
+            <time th:datetime="${@display.utc(document.decidedAt)}" th:text="${@display.time(document.decidedAt)}">6 Dec 2026, 10:12</time>.
+        </p>
+        <p th:if="${document.rejectReason}"><span class="hint">Reason:</span>
+            <span class="reject-reason" th:text="${document.rejectReason}">Wrong version.</span></p>
+        <h2 th:text="${'Resolutions (' + #lists.size(resolutions) + ')'}">Resolutions (2)</h2>
+        <p class="empty" th:if="${#lists.isEmpty(resolutions)}">No conflicts needed a decision.</p>
+        <div class="resolutions">
+            <th:block th:each="conflict : ${resolutions}">
+                <div th:replace="~{fragments/conflict :: resolved(${conflict}, ${document}, false)}"></div>
             </th:block>
         </div>
-        <details class="dismissed-conflicts" th:unless="${#lists.isEmpty(dismissedConflicts)}">
-            <summary th:text="'Dismissed automatically (' + ${#lists.size(dismissedConflicts)} + ')'">Dismissed automatically (1)</summary>
-            <div class="conflicts">
-                <th:block th:each="conflict : ${dismissedConflicts}">
-                    <article th:replace="~{fragments/conflict :: card(${conflict}, ${document.id})}"></article>
-                </th:block>
-            </div>
-        </details>
+    </section>
+
+    <!--/* REVIEW_REQUIRED: the conflicts, against the repository first */-->
+    <th:block th:if="${inReview}">
+        <p class="empty" th:if="${#lists.isEmpty(repositoryConflicts) and #lists.isEmpty(withinConflicts)}">
+            No conflicts found. The document can be accepted.</p>
+        <th:block th:each="group : ${conflictGroups}">
+            <th:block th:unless="${#lists.isEmpty(group.conflicts)}">
+                <h2 th:text="${group.title + ' (' + #lists.size(group.conflicts) + ')'}">Against the repository (2)</h2>
+                <div class="conflicts">
+                    <th:block th:each="conflict : ${group.conflicts}">
+                        <th:block th:if="${conflict.status.name() == 'OPEN' or conflict.id == change}">
+                            <article th:replace="~{fragments/conflict :: card(${conflict}, ${document}, true)}"></article>
+                        </th:block>
+                        <th:block th:unless="${conflict.status.name() == 'OPEN' or conflict.id == change}">
+                            <div th:replace="~{fragments/conflict :: resolved(${conflict}, ${document}, true)}"></div>
+                        </th:block>
+                    </th:block>
+                </div>
+            </th:block>
+        </th:block>
     </th:block>
 
-    <h2>Facts</h2>
-    <p class="empty" th:if="${#lists.isEmpty(facts)}">No facts have been extracted yet.</p>
+    <!--/* Collapsed rows, loaded only when opened */-->
+    <section class="details-rows" th:unless="${processing}">
+        <details th:if="${dismissedCount > 0}" th:data-src="@{/documents/{id}/dismissed(id=${document.id})}">
+            <summary th:text="${@display.count(dismissedCount, 'pair', 'pairs') + ' dismissed automatically'}">1 pair dismissed automatically</summary>
+            <div class="lazy">Loading…</div>
+        </details>
+        <details th:if="${counts.facts > 0}" th:data-src="@{/documents/{id}/facts(id=${document.id})}">
+            <summary th:text="${'Show ' + @display.count(counts.facts, 'extracted fact', 'extracted facts')}">Show 12 extracted facts</summary>
+            <div class="lazy">Loading…</div>
+        </details>
+        <details th:if="${counts.chunks > 0}" th:data-src="@{/documents/{id}/chunks(id=${document.id})}">
+            <summary th:text="${'Show extracted text (' + @display.count(counts.chunks, 'chunk', 'chunks') + ')'}">Show extracted text (40 chunks)</summary>
+            <div class="lazy">Loading…</div>
+        </details>
+    </section>
 
-    <table class="facts" th:unless="${#lists.isEmpty(facts)}">
-        <thead>
-        <tr>
-            <th>Category</th>
-            <th>Entity</th>
-            <th>Attribute</th>
-            <th>Qualifier</th>
-            <th>Value</th>
-            <th>Location</th>
-            <th>Quote</th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr th:each="fact : ${facts}">
-            <td class="category" th:text="${#strings.capitalize(#strings.toLowerCase(#strings.replace(fact.category, '_', ' ')))}">Financial</td>
-            <td th:text="${fact.entity}">Example Ltd</td>
-            <td th:text="${fact.attribute}">annual revenue</td>
-            <td th:text="${fact.qualifier}">FY2025</td>
-            <td class="value" th:with="normalised=${@display.normalisedValue(fact)}">
-                <span th:text="${fact.valueText}">£12.1m</span>
-                <span class="hint" th:if="${!#strings.isEmpty(normalised) and normalised != fact.valueText}"
-                      th:text="${normalised}">12,100,000 GBP</span>
-            </td>
-            <td class="location">
-                <span th:text="${fact.locationLabel}">Page 1</span>
-                <span class="hint" th:text="${fact.source.name() == 'SPREADSHEET'} ? 'from cells' : 'found by LLM'">found by LLM</span>
-            </td>
-            <td class="quote" th:text="${fact.quote}">Revenue was £12.1m in FY2025.</td>
-        </tr>
-        </tbody>
-    </table>
-
-    <h2>Extracted text</h2>
-    <p class="empty" th:if="${#lists.isEmpty(chunks)}">No text has been extracted yet.</p>
-
-    <table class="chunks" th:unless="${#lists.isEmpty(chunks)}">
-        <thead>
-        <tr>
-            <th>#</th>
-            <th>Location</th>
-            <th>Text</th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr th:each="chunk : ${chunks}">
-            <td class="num" th:text="${chunk.seq + 1}">1</td>
-            <td class="location">
-                <span th:text="${chunk.locationLabel}">Page 1</span>
-                <span class="hint" th:text="${#strings.toLowerCase(#strings.replace(chunk.locationType, '_', ' '))}">page</span>
-            </td>
-            <td class="chunk-text" th:text="${chunk.text}">Text</td>
-        </tr>
-        </tbody>
-    </table>
+    <script th:src="@{/js/document.js}" defer></script>
 </main>
 </body>
 </html>

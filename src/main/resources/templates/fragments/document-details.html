@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en-GB" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!--/* Pairs the judge dismissed automatically. Resolving one while the document is in review re-opens it. */-->
+<div th:fragment="dismissed" class="conflicts">
+    <p class="empty" th:if="${#lists.isEmpty(dismissed)}">No pairs were dismissed automatically.</p>
+    <p class="hint" th:if="${!#lists.isEmpty(dismissed) and document.status.name() == 'REVIEW_REQUIRED'}">
+        The judge found these are not conflicts. You can still decide any of them yourself.</p>
+    <th:block th:each="conflict : ${dismissed}">
+        <article th:replace="~{fragments/conflict :: card(${conflict}, ${document},
+                ${document.status.name() == 'REVIEW_REQUIRED'})}"></article>
+    </th:block>
+</div>
+
+<!--/* The extracted facts: those found in the text, then spreadsheet facts grouped by sheet. */-->
+<div th:fragment="facts" class="facts-fragment">
+    <th:block th:unless="${#lists.isEmpty(textFacts)}">
+        <h3>From the text</h3>
+        <table class="facts" th:insert="~{:: factRows(${textFacts})}"></table>
+    </th:block>
+    <th:block th:each="sheet : ${sheets}">
+        <h3 th:text="${'Sheet: ' + sheet.key + ' (' + @display.count(#lists.size(sheet.value), 'fact', 'facts') + ')'}">
+            Sheet: Revenue (12 facts)</h3>
+        <table class="facts" th:insert="~{:: factRows(${sheet.value})}"></table>
+    </th:block>
+</div>
+
+<th:block th:fragment="factRows(facts)">
+    <thead>
+    <tr>
+        <th>Category</th>
+        <th>Entity</th>
+        <th>Attribute</th>
+        <th>Qualifier</th>
+        <th>Value</th>
+        <th>Location</th>
+        <th>Quote</th>
+        <th>Status</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="fact : ${facts}">
+        <td class="category" th:text="${#strings.capitalize(#strings.toLowerCase(#strings.replace(fact.category, '_', ' ')))}">Financial</td>
+        <td th:text="${fact.entity}">Example Ltd</td>
+        <td th:text="${fact.attribute}">annual revenue</td>
+        <td th:text="${fact.qualifier}">FY2025</td>
+        <td class="value" th:with="normalised=${@display.normalisedValue(fact)}">
+            <span th:text="${fact.valueText}">£12.1m</span>
+            <span class="hint" th:if="${!#strings.isEmpty(normalised) and normalised != fact.valueText}"
+                  th:text="${normalised}">12,100,000 GBP</span>
+        </td>
+        <td class="location" th:text="${fact.locationLabel}">Page 1</td>
+        <td class="quote" th:text="${fact.quote}">Revenue was £12.1m in FY2025.</td>
+        <td th:text="${#strings.capitalize(#strings.toLowerCase(fact.status))}">Current</td>
+    </tr>
+    </tbody>
+</th:block>
+
+<!--/* The extracted text, chunk by chunk, with locations. */-->
+<table th:fragment="chunks" class="chunks">
+    <thead>
+    <tr>
+        <th>#</th>
+        <th>Location</th>
+        <th>Text</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="chunk : ${chunks}">
+        <td class="num" th:text="${chunk.seq + 1}">1</td>
+        <td class="location">
+            <span th:text="${chunk.locationLabel}">Page 1</span>
+            <span class="hint" th:text="${#strings.toLowerCase(#strings.replace(chunk.locationType, '_', ' '))}">page</span>
+        </td>
+        <td class="chunk-text" th:text="${chunk.text}">Text</td>
+    </tr>
+    </tbody>
+</table>
+
+</body>
+</html>

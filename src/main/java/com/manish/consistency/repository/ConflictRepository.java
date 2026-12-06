@@ -36,4 +36,23 @@ public interface ConflictRepository extends JpaRepository<Conflict, Long> {
 	Optional<Conflict> findByIdForUpdate(@Param("id") Long id);
 
 	long countByDocumentIdAndStatus(Long documentId, ConflictStatus status);
+
+	/** A document's conflicts, without their facts (read-only summaries). */
+	List<Conflict> findByDocumentId(Long documentId);
+
+	/** Open conflicts per document of a workspace (documents without any are left out). */
+	@Query("""
+			select c.document.id as documentId, count(c) as open from Conflict c
+			where c.workspace.id = :workspaceId and c.status = :status
+			group by c.document.id""")
+	List<DocumentCount> countByWorkspaceAndStatus(@Param("workspaceId") Long workspaceId,
+			@Param("status") ConflictStatus status);
+
+	/** A count per document. */
+	interface DocumentCount {
+
+		Long getDocumentId();
+
+		Long getOpen();
+	}
 }

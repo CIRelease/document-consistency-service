@@ -8,8 +8,8 @@ INCORRECT, never deleted.
 > Status: documents can be uploaded; in the background their text is extracted into located chunks, then into
 > checked, normalised facts (status PENDING), and then checked for conflicts within the document and against the
 > repository's current facts. The document then waits in REVIEW_REQUIRED with its conflicts shown side by side.
-> The analyst resolves each conflict and accepts or rejects the document through the API. The review page that
-> drives this workflow is the next step.
+> On the document's review page (or through the API) the analyst resolves each conflict, then accepts or rejects
+> the document. Accepting applies every decision to the repository's facts in one transaction.
 
 ## Prerequisites
 
@@ -104,7 +104,7 @@ chunk is one locatable unit, with its location:
 
 No row is dropped: header rows and title rows above them are chunks too. DOCX merged cells are resolved by cell
 identity, never by text. XLSX formulas are never evaluated (the cached result is used) and dates are shown as ISO.
-A document's chunks can be seen on its page (click the filename) or through the API.
+A document's chunks can be seen on its page ("Show extracted text", loaded when opened) or through the API.
 
 `./gradlew test --tests '*SamplesExtractionTest'` runs every extractor over a local `samples/` folder (git-ignored)
 and writes a report to `build/samples-report.txt`; it is skipped when the folder is absent.
@@ -216,8 +216,8 @@ decides:** the LLM proposes facts with a verbatim quote, and code checks them, p
   no LLM.
 
 All of a document's facts are stored together, with status PENDING. The audit log records FACTS_EXTRACTED or
-FACT_EXTRACTION_FAILED, with counts only. Facts are listed on the document page and at
-`GET /api/v1/documents/{id}/facts`.
+FACT_EXTRACTION_FAILED, with counts only. Facts are listed on the document page ("Show extracted facts", loaded
+when opened, spreadsheet facts grouped by sheet) and at `GET /api/v1/documents/{id}/facts`.
 
 `consistency.llm.extraction-max-tokens` (default 8192) caps each batch's reply, thinking included:
 
@@ -357,7 +357,26 @@ All settings are under `consistency.detection` in `application.yaml`.
 ## Review: resolving conflicts and deciding documents
 
 **AI gathers evidence, code decides, the analyst makes every final decision.** Stored files are never edited:
-decisions change the status of facts, conflicts and documents only, and nothing is deleted.
+decisions change the status of facts, conflicts and documents only, and nothing is deleted. A document made out
+of date by a later decision is flagged on its page ("2 facts superseded by <document>. This document is out of
+date."), never changed.
+
+### The review page
+Open a document from the Documents list (its "Open conflicts" column counts what is left to decide). The page
+shows only what the decision needs, depending on the status:
+
+| Status            | What the page shows |
+|-------------------|---------------------|
+| UPLOADED, PROCESSING | A status line. The page checks the status every 3 seconds and reloads when the document is ready. Processing rows on the Documents list are refreshed the same way. |
+| REVIEW_REQUIRED   | A decision bar: **Accept**, disabled while conflicts are open (with the reason beneath it: "3 conflicts still open (1 not assessed by the judge)"), and **Reject…**, which asks for a reason. Below it, the conflicts: "Against the repository" first, then "Within this document". Each open card shows the category, confidence, rationale and both facts (value, normalised value, entity · attribute · qualifier, quote and location; for the repository side, the accepted document with a link and its accepted date), with buttons and an optional note. A resolved card collapses to one line (decision, who, when) with a **Change** link. |
+| ACCEPTED, REJECTED | Who decided and when, the reject reason, and every resolution as a one-line row. |
+| FAILED            | The failure reason. |
+
+Three collapsed rows at the bottom load their content only when opened: the pairs dismissed automatically (still
+open to a decision while in review), the extracted facts (spreadsheet facts grouped by sheet) and the extracted
+text. They are server-rendered fragments from `/documents/{id}/dismissed`, `/facts` and `/chunks`. The page never
+calls the JSON API. Forms use POST-redirect-GET. The only JavaScript is the status polling and the loading of
+the collapsed rows.
 
 ### Resolving a conflict
 Allowed only while the document is REVIEW_REQUIRED. A conflict can be resolved again (the latest decision counts),
@@ -437,6 +456,12 @@ A rejected file can be uploaded again.
   before uploading the next. Concurrent reviews are guarded only at accept, and only for facts a KEEP_NEW
   resolution supersedes. BOTH_VALID or NOT_A_CONFLICT against a fact that another document replaced meanwhile is
   not re-checked.
+- **No "new version of document X".** A revised document is uploaded as a new document. Its facts replace the old
+  ones only through KEEP_NEW resolutions, one conflict at a time, and the old document is then flagged as out of
+  date. Declaring an upload to be the replacement of an earlier document, and carrying over everything it does not
+  restate, is future work.
+- The pages have no live updates while a document is in review. If another analyst changes it meanwhile, the next
+  action reports the change and the page shows the current state again.
 - **Cells within the same sheet are not compared with each other.** There are no arithmetic checks (a total that
   does not add up) and no consistency checks between rows of one sheet. Different sheets of a workbook are compared.
 - **Some pairs are not compared at all:** different value types (a range such as "£30 to £35", stored as TEXT, is
@@ -458,5 +483,5 @@ A rejected file can be uploaded again.
 ## Next steps (out of scope for the first version)
 
 Login and roles, a React front end, an async queue (e.g. Kafka), embeddings / similarity search, redaction of
-names (beyond the pattern-based masking of emails, phone numbers and NI numbers), relevance checks of uploads, and
-re-checking concurrent uploads on accept.
+names (beyond the pattern-based masking of emails, phone numbers and NI numbers), relevance checks of uploads,
+re-checking concurrent uploads on accept, and uploading a document as a new version of an earlier one.

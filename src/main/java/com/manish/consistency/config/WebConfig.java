@@ -21,7 +21,7 @@ public class WebConfig implements WebMvcConfigurer {
 	public void addInterceptors(InterceptorRegistry registry) {
 		registry.addInterceptor(analystInterceptor)
 				.addPathPatterns("/**")
-				.excludePathPatterns("/analyst", "/css/**", "/api/**", "/swagger-ui/**", "/swagger-ui.html",
+				.excludePathPatterns("/analyst", "/css/**", "/js/**", "/api/**", "/swagger-ui/**", "/swagger-ui.html",
 						"/v3/**", "/actuator/**", "/error", "/favicon.ico");
 	}
 }

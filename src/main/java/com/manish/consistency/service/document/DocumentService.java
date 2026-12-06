@@ -13,6 +13,7 @@ import java.util.Set;
 import com.manish.consistency.dto.ChunkResponse;
 import com.manish.consistency.dto.DocumentResponse;
 import com.manish.consistency.dto.FactResponse;
+import com.manish.consistency.dto.SupersessionResponse;
 import com.manish.consistency.exception.DuplicateDocumentException;
 import com.manish.consistency.exception.InvalidRequestException;
 import com.manish.consistency.exception.ResourceNotFoundException;
@@ -21,6 +22,7 @@ import com.manish.consistency.model.audit.AuditEventType;
 import com.manish.consistency.model.document.Document;
 import com.manish.consistency.model.document.DocumentStatus;
 import com.manish.consistency.model.document.FileFormat;
+import com.manish.consistency.model.fact.FactStatus;
 import com.manish.consistency.model.workspace.Workspace;
 import com.manish.consistency.repository.DocumentChunkRepository;
 import com.manish.consistency.repository.DocumentRepository;
@@ -177,6 +179,28 @@ public class DocumentService {
 			throw new ResourceNotFoundException("Document " + documentId + " was not found.");
 		}
 		return factRepository.findByDocumentIdWithChunk(documentId).stream().map(FactResponse::from).toList();
+	}
+
+	/** How many facts and chunks the document has, for the page's collapsed rows (content loads on demand). */
+	@Transactional(readOnly = true)
+	public DocumentCounts counts(long documentId) {
+		return new DocumentCounts(factRepository.countByDocumentId(documentId),
+				chunkRepository.countByDocumentId(documentId));
+	}
+
+	/** The facts and chunks of a document, counted. */
+	public record DocumentCounts(long facts, long chunks) {
+	}
+
+	/**
+	 * The later documents that superseded some of this document's facts, oldest first, with how many each. Empty
+	 * when the document is up to date.
+	 */
+	@Transactional(readOnly = true)
+	public List<SupersessionResponse> supersededBy(long documentId) {
+		return factRepository.countSupersededBy(documentId, FactStatus.SUPERSEDED).stream()
+				.map(row -> new SupersessionResponse(row.getDocumentId(), row.getFilename(), row.getFacts()))
+				.toList();
 	}
 
 	private static boolean isLiveDuplicateViolation(DataIntegrityViolationException ex) {

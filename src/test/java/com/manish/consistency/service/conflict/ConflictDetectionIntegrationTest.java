@@ -152,8 +152,8 @@ class ConflictDetectionIntegrationTest {
 		assertThat(mvc.get().uri("/documents/{id}", id).session(AnalystSessionTestSupport.signedIn("Page Tester")))
 				.hasStatusOk()
 				.bodyText()
-				.contains("Conflicts", "1 to review", "Contradiction", "90% confidence", "Against current repository",
-						"terms-old.docx", "3 months", "1 month", RATIONALE);
+				.contains("Against the repository (1)", "Contradiction", "90% confidence", "terms-old.docx",
+						"3 months", "1 month", RATIONALE, "1 conflict still open");
 	}
 
 	@Test
@@ -252,7 +252,13 @@ class ConflictDetectionIntegrationTest {
 				.session(AnalystSessionTestSupport.signedIn("Page Tester")))
 				.hasStatusOk()
 				.bodyText()
-				.contains("0 to review, 1 dismissed automatically", "Dismissed automatically (1)");
+				.contains("No conflicts found", "1 pair dismissed automatically")
+				.doesNotContain(RATE);
+		assertThat(mvc.get().uri("/documents/{id}/dismissed", confident)
+				.session(AnalystSessionTestSupport.signedIn("Page Tester")))
+				.hasStatusOk()
+				.bodyText()
+				.contains("Dismissed automatically", "Not a conflict", RATE, DAILY);
 	}
 
 	@Test

@@ -26,6 +26,7 @@
             <th>Format</th>
             <th>Size</th>
             <th>Status</th>
+            <th>Open conflicts</th>
             <th>Uploaded by</th>
             <th>Uploaded at</th>
             <th>Decided by</th>
@@ -37,8 +38,16 @@
             <td><a th:href="@{/documents/{id}(id=${doc.id})}" th:text="${doc.originalFilename}">report.pdf</a></td>
             <td th:text="${doc.fileFormat}">PDF</td>
             <td class="num" th:text="${@display.size(doc.sizeBytes)}">12.3 KB</td>
-            <td><span class="badge" th:classappend="${'badge-' + #strings.toLowerCase(doc.status)}"
-                      th:text="${#strings.replace(doc.status, '_', ' ')}">UPLOADED</span></td>
+            <td th:with="processing=${doc.status.name() == 'UPLOADED' or doc.status.name() == 'PROCESSING'}">
+                <!--/* A processing row is polled; the list reloads when its status changes. */-->
+                <span th:if="${processing}" class="badge" th:classappend="${'badge-' + #strings.toLowerCase(doc.status)}"
+                      th:text="${#strings.replace(doc.status, '_', ' ')}" data-poll-status
+                      th:data-status="${doc.status.name()}"
+                      th:data-status-url="@{/documents/{id}/status(id=${doc.id})}">PROCESSING</span>
+                <span th:unless="${processing}" class="badge" th:classappend="${'badge-' + #strings.toLowerCase(doc.status)}"
+                      th:text="${#strings.replace(doc.status, '_', ' ')}">ACCEPTED</span></td>
+            <td class="num open-conflicts"
+                th:text="${doc.status.name() == 'REVIEW_REQUIRED' ? openCounts.getOrDefault(doc.id, 0L) : ''}">2</td>
             <td th:text="${doc.uploadedBy}">Jane Doe</td>
             <td><time th:datetime="${@display.utc(doc.uploadedAt)}" th:title="${@display.utc(doc.uploadedAt)}"
                       th:text="${@display.time(doc.uploadedAt)}">5 Dec 2026, 13:09</time></td>
@@ -49,6 +58,7 @@
         </tr>
         </tbody>
     </table>
+    <script th:src="@{/js/document.js}" defer></script>
 </main>
 </body>
 </html>

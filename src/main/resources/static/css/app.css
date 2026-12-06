@@ -297,6 +297,144 @@ table.facts td.quote {
     margin-bottom: 0.75rem;
 }
 
+/* Review: decision bar, actions, resolved rows, collapsed rows */
+.flash-warning {
+    background: #fff8e1;
+    border-color: #f0c869;
+    color: #6b4e00;
+}
+
+.flash-warning p {
+    margin: 0.2rem 0;
+}
+
+button.secondary {
+    background: #e4e7eb;
+    color: #1f2933;
+}
+
+button.secondary:hover {
+    background: #cbd2d9;
+}
+
+button.danger {
+    background: #cf1124;
+}
+
+button.danger:hover {
+    background: #a10a1a;
+}
+
+button:disabled,
+button:disabled:hover {
+    background: #cbd2d9;
+    color: #616e7c;
+    cursor: not-allowed;
+}
+
+.status-line {
+    padding: 0.75rem 1rem;
+    background: #fff3c4;
+    border-radius: 4px;
+}
+
+.decision-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.75rem 1.5rem;
+    padding: 0.75rem 1rem;
+    margin: 1rem 0;
+    background: #fff;
+    border: 1px solid #e4e7eb;
+    border-radius: 6px;
+}
+
+.decision-bar .blocking {
+    flex-basis: 100%;
+    margin: 0;
+    color: #9c3a07;
+}
+
+.decision-bar details.reject summary {
+    cursor: pointer;
+    color: #cf1124;
+    padding: 0.45rem 0;
+}
+
+.decision-bar details.reject form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-width: 22rem;
+}
+
+.decision .reject-reason {
+    white-space: pre-wrap;
+}
+
+.resolution-form .note {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0.75rem 0 0.5rem;
+    font-size: 0.85rem;
+    color: #52606d;
+}
+
+.resolution-form .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.conflict-side button {
+    margin-top: 0.5rem;
+}
+
+.conflict-resolved {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem 0.9rem;
+    padding: 0.5rem 1rem;
+    background: #fff;
+    border: 1px solid #e4e7eb;
+    border-left: 4px solid #3f9142;
+    border-radius: 6px;
+}
+
+.resolutions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.badge-resolved { background: #e3f9e5; color: #0e5814; }
+
+.details-rows {
+    margin-top: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.details-rows > details {
+    background: #fff;
+    border: 1px solid #e4e7eb;
+    border-radius: 6px;
+    padding: 0.5rem 1rem;
+}
+
+.details-rows > details > summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.details-rows .lazy {
+    margin-top: 0.75rem;
+}
+
 @media (max-width: 800px) {
     .conflict-sides {
         grid-template-columns: 1fr;

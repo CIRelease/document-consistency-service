@@ -9,6 +9,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 import com.manish.consistency.config.AppProperties;
+import com.manish.consistency.dto.ConflictResponse;
 import com.manish.consistency.dto.FactResponse;
 import org.springframework.stereotype.Component;
 
@@ -52,6 +53,39 @@ public class DisplayFormatter {
 							: quantity(fact.valueNumber(), fact.valueUnit().toLowerCase(Locale.UK).replace('_', ' '));
 			case TEXT -> "";
 		};
+	}
+
+	/**
+	 * A conflict's decision in words: "Kept the new fact (replaces the existing one)", "Kept the existing fact",
+	 * "Kept £30 per day (Appendix B · row 2)", "Both valid", "Not a conflict". Empty while undecided.
+	 */
+	public String resolution(ConflictResponse conflict) {
+		if (conflict.resolution() == null) {
+			return "";
+		}
+		return switch (conflict.resolution()) {
+			case KEEP_NEW -> "Kept the new fact (replaces the existing one)";
+			case KEEP_EXISTING -> "Kept the existing fact";
+			case KEEP_THIS -> {
+				FactResponse kept = conflict.fact().fact().id() == conflict.resolutionFactId()
+						? conflict.fact().fact()
+						: conflict.otherFact().fact();
+				yield "Kept " + kept.valueText() + " (" + kept.locationLabel() + ")";
+			}
+			case BOTH_VALID -> "Both valid";
+			case NOT_A_CONFLICT -> "Not a conflict";
+		};
+	}
+
+	/** "Contradiction", "Legitimate update", "Not a conflict", "Ambiguous". */
+	public String category(ConflictResponse conflict) {
+		String words = conflict.proposedCategory().name().replace('_', ' ').toLowerCase(Locale.UK);
+		return Character.toUpperCase(words.charAt(0)) + words.substring(1);
+	}
+
+	/** "1 fact", "3 facts": a count with its noun, made plural when needed. */
+	public String count(long n, String singular, String plural) {
+		return n + " " + (n == 1 ? singular : plural);
 	}
 
 	/** "1 month", "18 months", "1 working day": the plural unit made singular for exactly one. */

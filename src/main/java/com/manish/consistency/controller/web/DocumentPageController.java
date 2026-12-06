@@ -8,7 +8,9 @@ import com.manish.consistency.exception.InvalidRequestException;
 import com.manish.consistency.exception.InvalidStateException;
 import com.manish.consistency.exception.StorageException;
 import com.manish.consistency.exception.UnsupportedFileTypeException;
+import com.manish.consistency.model.conflict.ConflictScope;
 import com.manish.consistency.model.conflict.ConflictStatus;
+import com.manish.consistency.model.document.DocumentStatus;
 import com.manish.consistency.service.conflict.ConflictService;
 import com.manish.consistency.service.document.DocumentService;
 import com.manish.consistency.service.workspace.WorkspaceService;
@@ -25,7 +27,8 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**
- * The Documents page: upload form and the list of documents in the workspace.
+ * The Documents page (upload form and the list of documents, with their open conflicts) and the page of one
+ * document.
  */
 @Controller
 public class DocumentPageController {
@@ -45,21 +48,54 @@ public class DocumentPageController {
 
 	@GetMapping("/")
 	public String documents(Model model) {
-		model.addAttribute("documents", documentService.list(workspaceService.defaultWorkspaceId(), null));
+		long workspaceId = workspaceService.defaultWorkspaceId();
+		model.addAttribute("documents", documentService.list(workspaceId, null));
+		model.addAttribute("openCounts", conflictService.openCountsByWorkspace(workspaceId));
 		return "documents";
 	}
 
+	/**
+	 * The document page shows only what the decision needs, by status. Facts, extracted text and pairs dismissed
+	 * automatically are not rendered here: the page loads them from {@link DocumentDetailsPageController} when
+	 * their row is opened.
+	 *
+	 * @param change a resolved conflict to show in full again, so its decision can be changed
+	 */
 	@GetMapping("/documents/{documentId}")
-	public String document(@PathVariable long documentId, Model model) {
-		model.addAttribute("document", documentService.get(documentId));
+	public String document(@PathVariable long documentId, @RequestParam(required = false) Long change,
+			Model model) {
+		DocumentResponse document = documentService.get(documentId);
+		model.addAttribute("document", document);
+		model.addAttribute("change", change);
+		model.addAttribute("supersededBy", documentService.supersededBy(documentId));
+		DocumentStatus status = document.status();
+		boolean processing = status == DocumentStatus.UPLOADED || status == DocumentStatus.PROCESSING;
+		model.addAttribute("processing", processing);
+		if (processing) {
+			return "document";
+		}
+		model.addAttribute("counts", documentService.counts(documentId));
 		List<ConflictResponse> conflicts = conflictService.listForDocument(documentId);
-		model.addAttribute("openConflicts",
-				conflicts.stream().filter(c -> c.status() != ConflictStatus.AUTO_DISMISSED).toList());
-		model.addAttribute("dismissedConflicts",
-				conflicts.stream().filter(c -> c.status() == ConflictStatus.AUTO_DISMISSED).toList());
-		model.addAttribute("facts", documentService.listFacts(documentId));
-		model.addAttribute("chunks", documentService.listChunks(documentId));
+		List<ConflictResponse> shown = conflicts.stream()
+				.filter(c -> c.status() != ConflictStatus.AUTO_DISMISSED).toList();
+		List<ConflictResponse> repository = shown.stream()
+				.filter(c -> c.scope() == ConflictScope.CROSS_DOCUMENT).toList();
+		List<ConflictResponse> within = shown.stream()
+				.filter(c -> c.scope() == ConflictScope.WITHIN_DOCUMENT).toList();
+		model.addAttribute("repositoryConflicts", repository);
+		model.addAttribute("withinConflicts", within);
+		model.addAttribute("conflictGroups", List.of(new ConflictGroup("Against the repository", repository),
+				new ConflictGroup("Within this document", within)));
+		model.addAttribute("dismissedCount", conflicts.size() - shown.size());
+		model.addAttribute("resolutions", conflicts.stream().filter(c -> c.resolution() != null).toList());
+		if (status == DocumentStatus.REVIEW_REQUIRED) {
+			model.addAttribute("summary", conflictService.openSummary(documentId));
+		}
 		return "document";
+	}
+
+	/** A titled group of conflicts on the document page. */
+	public record ConflictGroup(String title, List<ConflictResponse> conflicts) {
 	}
 
 	@PostMapping("/documents")

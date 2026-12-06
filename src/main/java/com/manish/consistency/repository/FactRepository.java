@@ -24,6 +24,28 @@ public interface FactRepository extends JpaRepository<Fact, Long> {
 
 	boolean existsByDocumentId(Long documentId);
 
+	long countByDocumentId(Long documentId);
+
+	/** How many of a document's facts each other document superseded, by the superseding document. */
+	@Query("""
+			select n.document.id as documentId, n.document.originalFilename as filename, count(f) as facts
+			from Fact f join f.supersededBy n
+			where f.document.id = :documentId and f.status = :status
+			group by n.document.id, n.document.originalFilename
+			order by n.document.id""")
+	List<SupersedingDocument> countSupersededBy(@Param("documentId") Long documentId,
+			@Param("status") FactStatus status);
+
+	/** A document that superseded some facts of another, and how many. */
+	interface SupersedingDocument {
+
+		Long getDocumentId();
+
+		String getFilename();
+
+		Long getFacts();
+	}
+
 	/** A document's facts with the given status. */
 	List<Fact> findByDocumentIdAndStatus(Long documentId, FactStatus status);
 

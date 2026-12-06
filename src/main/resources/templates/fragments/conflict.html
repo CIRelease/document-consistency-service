@@ -1,41 +1,93 @@
 <!DOCTYPE html>
 <html lang="en-GB" xmlns:th="http://www.thymeleaf.org">
 <body>
-<!--/* One conflict: proposal, rationale, and both facts side by side. No resolution controls yet. */-->
-<article class="conflict" th:fragment="card(conflict, documentId)"
+
+<!--/* A conflict in full: proposal, rationale, both facts side by side and, when editable, the decision buttons. */-->
+<article class="conflict" th:fragment="card(conflict, document, editable)" th:id="${'conflict-' + conflict.id}"
          th:classappend="${'conflict-' + #strings.toLowerCase(conflict.proposedCategory)}">
     <header class="conflict-header">
         <span class="badge" th:classappend="${'badge-' + #strings.toLowerCase(conflict.proposedCategory)}"
-              th:text="${#strings.capitalize(#strings.toLowerCase(#strings.replace(conflict.proposedCategory, '_', ' ')))}">Contradiction</span>
+              th:text="${@display.category(conflict)}">Contradiction</span>
         <span class="hint" th:if="${conflict.confidence != null}"
               th:text="${#numbers.formatPercent(conflict.confidence, 1, 0)} + ' confidence'">85% confidence</span>
-        <span class="hint" th:unless="${conflict.confidence != null}">not judged</span>
-        <span class="hint" th:text="${conflict.scope.name() == 'WITHIN_DOCUMENT'} ? 'Within this document' : 'Against current repository'">Against current repository</span>
+        <span class="hint" th:unless="${conflict.confidence != null}">not assessed by the judge</span>
         <span class="badge badge-dismissed" th:if="${conflict.status.name() == 'AUTO_DISMISSED'}">Dismissed automatically</span>
+        <span class="hint" th:if="${conflict.resolution != null}"
+              th:text="${'Currently: ' + @display.resolution(conflict)}">Currently: Both valid</span>
     </header>
     <p class="rationale" th:text="${conflict.rationale}">Both state the annual leave entitlement, as 25 and 28 days.</p>
-    <div class="conflict-sides">
-        <section class="conflict-side" th:each="side, stat : ${ {conflict.fact, conflict.otherFact} }">
-            <h3>
-                <span th:if="${side.documentId == documentId}"
-                      th:text="${stat.first or conflict.scope.name() == 'CROSS_DOCUMENT'} ? 'This document' : 'This document (other statement)'">This document</span>
-                <span th:unless="${side.documentId == documentId}">Current fact in
-                    <a th:href="@{/documents/{id}(id=${side.documentId})}" th:text="${side.documentFilename}">policy.pdf</a></span>
-            </h3>
-            <p class="value" th:with="normalised=${@display.normalisedValue(side.fact)}">
-                <strong th:text="${side.fact.valueText}">£35 per day</strong>
-                <span class="hint" th:if="${!#strings.isEmpty(normalised) and normalised != side.fact.valueText}"
-                      th:text="${normalised}">35 GBP/day</span>
-            </p>
-            <p class="about">
-                <span th:text="${side.fact.entity}">Meal allowance</span> ·
-                <span th:text="${side.fact.attribute}">daily maximum</span>
-                <span th:if="${side.fact.qualifier}" th:text="'· ' + ${side.fact.qualifier}">· FY2026</span>
-            </p>
-            <blockquote class="quote" th:text="${side.fact.quote}">The daily maximum is £35.</blockquote>
-            <p class="location hint" th:text="${side.fact.locationLabel}">Expenses › Meals · ¶12</p>
-        </section>
+
+    <form th:if="${editable}" class="resolution-form" method="post"
+          th:action="@{/conflicts/{id}/resolution(id=${conflict.id})}">
+        <input type="hidden" name="documentId" th:value="${document.id}">
+        <div class="conflict-sides">
+            <th:block th:replace="~{fragments/conflict :: side(${conflict.fact}, ${conflict}, ${document}, true)}"></th:block>
+            <th:block th:replace="~{fragments/conflict :: side(${conflict.otherFact}, ${conflict}, ${document}, true)}"></th:block>
+        </div>
+        <label class="note">Note (optional)
+            <textarea name="note" rows="2" maxlength="500" th:text="${conflict.note}"></textarea>
+        </label>
+        <div class="actions" th:if="${conflict.scope.name() == 'CROSS_DOCUMENT'}">
+            <button type="submit" name="decision" value="KEEP_NEW">Keep new (replaces existing)</button>
+            <button type="submit" name="decision" value="KEEP_EXISTING">Keep existing</button>
+            <button type="submit" name="decision" value="BOTH_VALID" class="secondary">Both valid</button>
+            <button type="submit" name="decision" value="NOT_A_CONFLICT" class="secondary">Not a conflict</button>
+        </div>
+        <div class="actions" th:unless="${conflict.scope.name() == 'CROSS_DOCUMENT'}">
+            <button type="submit" name="decision" value="BOTH_VALID" class="secondary">Both valid</button>
+            <button type="submit" name="decision" value="NOT_A_CONFLICT" class="secondary">Not a conflict</button>
+        </div>
+    </form>
+
+    <div class="conflict-sides" th:unless="${editable}">
+        <th:block th:replace="~{fragments/conflict :: side(${conflict.fact}, ${conflict}, ${document}, false)}"></th:block>
+        <th:block th:replace="~{fragments/conflict :: side(${conflict.otherFact}, ${conflict}, ${document}, false)}"></th:block>
     </div>
 </article>
+
+<!--/* One fact of a conflict. For a within-document conflict in an editable card, a "Keep this" button. */-->
+<section class="conflict-side" th:fragment="side(side, conflict, document, editable)">
+    <h3>
+        <span th:if="${side.documentId == document.id}">This document</span>
+        <span th:unless="${side.documentId == document.id}">
+            <a th:href="@{/documents/{id}(id=${side.documentId})}" th:text="${side.documentFilename}">policy.pdf</a>
+            <span class="hint" th:if="${side.documentDecidedAt != null}"
+                  th:text="${'accepted ' + @display.time(side.documentDecidedAt)}">accepted 5 Dec 2026, 13:09</span>
+        </span>
+    </h3>
+    <p class="value" th:with="normalised=${@display.normalisedValue(side.fact)}">
+        <strong th:text="${side.fact.valueText}">£35 per day</strong>
+        <span class="hint" th:if="${!#strings.isEmpty(normalised) and normalised != side.fact.valueText}"
+              th:text="${normalised}">35 GBP/day</span>
+    </p>
+    <p class="about">
+        <span th:text="${side.fact.entity}">Meal allowance</span> ·
+        <span th:text="${side.fact.attribute}">daily maximum</span>
+        <span th:if="${side.fact.qualifier}" th:text="'· ' + ${side.fact.qualifier}">· FY2026</span>
+    </p>
+    <blockquote class="quote" th:text="${side.fact.quote}">The daily maximum is £35.</blockquote>
+    <p class="location hint" th:text="${side.fact.locationLabel}">Expenses › Meals · ¶12</p>
+    <button type="submit" name="decision" th:if="${editable and conflict.scope.name() == 'WITHIN_DOCUMENT'}"
+            th:value="${'KEEP_THIS:' + side.fact.id}">Keep this</button>
+</section>
+
+<!--/* A decided conflict on one line: the decision, who, when, and a "Change" link while still in review. */-->
+<div class="conflict-resolved" th:fragment="resolved(conflict, document, changeable)"
+     th:id="${'conflict-' + conflict.id}">
+    <span class="badge badge-resolved">Resolved</span>
+    <strong th:text="${@display.resolution(conflict)}">Both valid</strong>
+    <span class="values">
+        <span th:text="${conflict.fact.fact.valueText}">£35</span> vs
+        <span th:text="${conflict.otherFact.fact.valueText}">£30</span>
+        <th:block th:if="${conflict.scope.name() == 'CROSS_DOCUMENT'}">in
+            <a th:href="@{/documents/{id}(id=${conflict.otherFact.documentId})}"
+               th:text="${conflict.otherFact.documentFilename}">policy-2025.pdf</a></th:block>
+        <span class="hint" th:text="${conflict.fact.fact.entity + ' · ' + conflict.fact.fact.attribute}">Meal allowance · rate</span>
+    </span>
+    <span class="hint" th:text="${conflict.resolvedBy + ', ' + @display.time(conflict.resolvedAt)}">Jane Doe, 6 Dec 2026, 10:12</span>
+    <span class="hint note" th:if="${conflict.note}" th:text="${'Note: ' + conflict.note}">Note: appendix is authoritative.</span>
+    <a th:if="${changeable}" th:href="@{/documents/{id}(id=${document.id},change=${conflict.id})} + '#conflict-' + ${conflict.id}">Change</a>
+</div>
+
 </body>
 </html>

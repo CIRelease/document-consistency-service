@@ -116,10 +116,17 @@ class FactExtractionIntegrationTest {
 				.hasPathSatisfying("$[0].locationLabel", v -> v.assertThat().isEqualTo("¶1"))
 				.hasPathSatisfying("$[0].status", v -> v.assertThat().isEqualTo("PENDING"));
 		assertThat(mvc.get().uri("/api/v1/documents/{id}/facts", 999_999)).hasStatus(404);
+		// The page shows only a collapsed row; the facts load from their fragment when it is opened.
 		assertThat(mvc.get().uri("/documents/{id}", id).session(AnalystSessionTestSupport.signedIn("Page Tester")))
 				.hasStatusOk()
 				.bodyText()
-				.contains("Facts", "Financial", "£12.1m", "12,100,000 GBP", "reported revenue of £12.1m for FY2025");
+				.contains("Show 1 extracted fact")
+				.doesNotContain("reported revenue of £12.1m for FY2025");
+		assertThat(mvc.get().uri("/documents/{id}/facts", id).session(AnalystSessionTestSupport.signedIn("Page Tester")))
+				.hasStatusOk()
+				.bodyText()
+				.contains("From the text", "Financial", "£12.1m", "12,100,000 GBP",
+						"reported revenue of £12.1m for FY2025");
 	}
 
 	@Test

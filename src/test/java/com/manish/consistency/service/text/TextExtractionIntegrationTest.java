@@ -140,7 +140,11 @@ class TextExtractionIntegrationTest {
 		assertThat(mvc.get().uri("/documents/{id}", id).session(AnalystSessionTestSupport.signedIn("Page Tester")))
 				.hasStatusOk()
 				.bodyText()
-				.contains("page.docx")
+				.contains("page.docx", "Show extracted text (1 chunk)")
+				.doesNotContain(marker);
+		assertThat(mvc.get().uri("/documents/{id}/chunks", id).session(AnalystSessionTestSupport.signedIn("Page Tester")))
+				.hasStatusOk()
+				.bodyText()
 				.contains("¶1")
 				.contains(marker);
 		assertThat(mvc.get().uri("/").session(AnalystSessionTestSupport.signedIn("Page Tester")))
