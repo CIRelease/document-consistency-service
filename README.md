@@ -104,7 +104,7 @@ Alternatively, copy `src/main/resources/application-local.example.yaml` to `src/
    mysql client through `MYSQL_PWD` and is never printed.
 2. **Start the app.**
 3. **Seed a baseline:** `python3 scripts/seed.py --demo`. It uploads `samples/` in numeric order, except 02, 06, 07,
-   09, 13 and 20, which are held back. Files go strictly one at a time: each is polled every 3 s until it needs
+   09, 13, 20 and 21, which are held back. Files go strictly one at a time: each is polled every 3 s until it needs
    review, every open conflict is resolved as **both valid** with the note "Baseline import, not reviewed" (both
    facts stay CURRENT, nothing is decided), and the document is accepted. The script prints one line per file
    (counts and seconds, never document text) and stops at the first failure.

@@ -32,7 +32,7 @@ CONTENT_TYPES = {
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
 # Held back from --demo, so they can be uploaded during the demo.
-DEMO_HELD_BACK = {2, 6, 7, 9, 13, 20}
+DEMO_HELD_BACK = {2, 6, 7, 9, 13, 20, 21}
 POLL_SECONDS = 3
 TIMEOUT_SECONDS = 900
 PREFIX = re.compile(r"^(\d+)_")
@@ -184,7 +184,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Seed a workspace through the REST API, one file at a time.")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--demo", action="store_const", const="demo", dest="mode",
-                      help="all samples except those held back for the demo (02, 06, 07, 09, 13, 20)")
+                      help="all samples except those held back for the demo (02, 06, 07, 09, 13, 20, 21)")
     mode.add_argument("--all", action="store_const", const="all", dest="mode", help="all samples")
     parser.add_argument("--base-url", default="http://localhost:8080")
     parser.add_argument("--samples", default="samples", help="folder of sample files (default: samples)")
