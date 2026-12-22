@@ -627,9 +627,9 @@ pattern-based masking, and relevance checks of uploads.
 
 ## AI usage
 
-**How it was built.** I used Claude in chat as a design partner and reviewer. Claude Code wrote most of the
-implementation code, from plans I reviewed and approved. I chose the approach at each step, reviewed the diffs, ran
-the app and the tests, and made every commit.
+**How it was built.** I designed the architecture and made every key decision, using Claude in chat as a design partner 
+and reviewer. Claude Code implemented much of the code from plans I wrote and approved. I reviewed every diff, ran the 
+app and the tests, and made every commit.
 
 **Guardrails for the agent:**
 - No secrets in the repository: the API key and database password come from environment variables or the
