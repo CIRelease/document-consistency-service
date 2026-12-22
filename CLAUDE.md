@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 ## What this project is
-Document Consistency Service: a contradiction-aware document repository (take-home task for Vega).
+Document Consistency Service: a contradiction-aware document repository.
 When a user uploads a document (.pdf, .docx, .xlsx), the system extracts facts with their exact location, checks them
 (1) within the document and (2) against the current facts already in the repository, shows each conflict with both
 quotes side by side, and lets the user resolve every conflict before the document is accepted.

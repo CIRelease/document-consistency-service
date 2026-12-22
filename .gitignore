@@ -40,9 +40,17 @@ out/
 data/
 samples/
 llm-cache/
-# The evaluation's answer key quotes the sample documents; put it in eval/ locally (see README, Evaluation).
+# The evaluation's answer key quotes the sample documents; put it in eval/ locally (see docs/DESIGN.md, Evaluation run).
 eval/ground_truth*.csv
 __pycache__/
 .env
+.env.*
+!.env.example
 src/main/resources/application-local.y*ml
+.claude/settings.local.json
 *.log
+*.zip
+
+### OS ###
+.DS_Store
+Thumbs.db

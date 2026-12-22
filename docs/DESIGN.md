@@ -388,7 +388,7 @@ facts, prompts or replies at INFO or above.
 | Ignore category when matching | It is the least reliable field across documents | More candidate pairs |
 
 ## At 1,000 documents
-The brief's target is up to 1,000 documents of about 100 pages each. The sample is 25 documents, about 440 pages of
+The design target is up to 1,000 documents of about 100 pages each. The sample is 25 documents, about 440 pages of
 prose plus workbooks, so the target is about **230 times** the sample. Every figure marked *(estimate)* below is a
 linear projection, not a measurement.
 
