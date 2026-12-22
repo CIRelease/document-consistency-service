@@ -208,6 +208,6 @@ More in [Design decisions and trade-offs](docs/DESIGN.md#design-decisions-and-tr
 The full list is in [Limitations and improvements](docs/DESIGN.md#limitations-and-improvements).
 
 ## How it was built
-I designed the system with Claude as a thinking partner. Claude Code wrote most of the implementation from plans I
-approved. I chose the approach at each step, read the diffs, ran the app and the tests, and made every commit. The
-details, including where AI output was wrong and how it was caught, are in [AI usage](docs/DESIGN.md#ai-usage).
+I designed the architecture and made every key decision, using Claude as a thinking partner. Claude Code implemented 
+much of the code from plans I wrote and approved. I reviewed every diff, ran the app and the tests, and made every commit. 
+Details, including where AI output was wrong and how it was caught, are in AI usage. [AI usage](docs/DESIGN.md#ai-usage).
